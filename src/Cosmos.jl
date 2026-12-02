@@ -40,7 +40,6 @@ export
 using Interpolations
 using Printf
 using Reexport
-using StaticArrays
 @reexport using Cosmonstants
 @reexport using Unitful 
 @reexport using UnitfulAstro
@@ -55,6 +54,8 @@ import Cosmology:
 	ClosedWCDM, 
 	FlatWCDM
 import Unitful:
+	𝐋,
+	𝐓,
 	Length,
 	Temperature,
 	Time,
@@ -68,6 +69,7 @@ include("common.jl")
 include("helper.jl")
 include("redshift.jl")
 include("cosmologicalModel.jl")
+include("defaultCosmology.jl")
 include("cosmology.jl")
 include("distanceTime.jl")
 include("densities.jl")
