@@ -1,3 +1,13 @@
+export
+	calculateDensityPhotons,
+	computeCriticalDensity,
+	computeMatterDensity,
+	computeDarkEnergyDensity,
+	computeCurvatureDensity,
+	computeRadiationDensity,
+	computeBaryonDensity
+
+
 # ----------------------------------------------------------------------------------------------- #
 # 
 @doc raw"""
@@ -5,7 +15,7 @@
 
 Computes the critical density of the universe at a given redshift:
 ```math
-	\rho_\text{c} = 3 \dfrac{3 H^2(z)}{8 \pi G}
+	\rho_\text{c} = \dfrac{3 H^2(z)}{8 \pi G}
 ```
 
 # Input 
@@ -42,9 +52,9 @@ end
 @doc raw"""
 	computeRadiationDensity(cosmology; z = 0.)
 
-Computes the density of matter in the universe at a given redshift:
+Computes the density of radiation in the universe at a given redshift:
 ```math
-	\rho_\text{r} = \Omega_\text{r} \rho_\text{c}
+	\rho_\text{r} =\Omega_\text{r} \rho_\text{c}
 ```
 
 
@@ -62,9 +72,9 @@ end
 @doc raw"""
 	computeCurvatureDensity(cosmology; z = 0.)
 
-Computes the density of matter in the universe at a given redshift:
+Computes the curvature density of the universe at a given redshift:
 ```math
-	\rho_\text{k} = \Omega_\text{k} \rho_\text{c}
+	\rho_\text{k} =\Omega_\text{k} \rho_\text{c}
 ```
 
 
@@ -82,9 +92,9 @@ end
 @doc raw"""
 	computeDarkEnergyDensity(cosmology; z = 0.)
 
-Computes the density of matter in the universe at a given redshift:
+Computes the density of dark energy in the universe at a given redshift:
 ```math
-	\rho_\text{\Lambda} = \Omega_\Lambda \rho_\text{c}
+	\rho_\Lambda =\Omega_\Lambda \rho_\text{c}
 ```
 
 
@@ -102,9 +112,9 @@ end
 @doc raw"""
 	computeBaryonDensity(cosmology; z = 0.)
 
-Computes the density of matter in the universe at a given redshift:
+Computes the density of baryons in the universe at a given redshift:
 ```math
-	\rho_\text{b} = \Omega_\text{b} \rho_\text{c}
+	\rho_\text{b} =\Omega_\text{b} \rho_\text{c}
 ```
 
 

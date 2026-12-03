@@ -1,3 +1,13 @@
+export
+	CosmologicalModel,
+	CosmologyPlanck,
+	isFlat,
+	isOpen,
+	isClosed,
+	isWarm,
+	isCold
+
+
 # ----------------------------------------------------------------------------------------------- #
 # 
 @doc raw"""
@@ -21,10 +31,10 @@ The default constructors can be built using only the first 3 or 4 parameters.
 - `Ωb` [`T`]: baryon density parameter (set to -1 if unavailable)
 - `Tcmb` [`T`]: CMB temperature at present time in Kelvin (defaults to 2.7255 K, following Planck)
 - `Nν` [`T`]: number of effective neutrino species (defaults to 3)
-- `wEOSΛ` [`SVector{2, T}`]: equation-of-state parameters for dark energy: $w(a) = w_0 + w_a (1 - a)$; set to $(-1, 0)$ for ΛCDM
+- `wEOSΛ` [`NTuple{2, T}`]: equation-of-state parameters for dark energy: $w(a) = w_0 + w_a (1 - a)$; set to $(-1, 0)$ for ΛCDM
 - `cosmology` [`C`]: underlying `Cosmology.jl` object (concrete type, e.g. `FlatLCDM{T}`)
-- `fromRedshift` [`FF`]: named tuple of concrete closures `(z2, z1) -> distance/time` (keys: `:comoving`, `:lightTravel`, `:luminosity`, `:transverseComoving`, `:angularDiameter`, `:lookback`, `:conformal`)
-- `toRedshift` [`TF`]: named tuple of concrete closures `distance/time -> z` (same keys)
+- `fromRedshift` [`FF`]: a `ConversionsFromRedshift` with concrete callables `(z2, z1) -> distance/time` (fields: `comoving`, `lightTravel`, `luminosity`, `transverseComoving`, `angularDiameter`, `lookback`, `conformal`)
+- `toRedshift` [`TF`]: a `ConversionsToRedshift` with concrete callables `distance/time -> z` (same fields)
 
 # Indirect members
 - `h`: the dimensionless Hubble parameter, delegated to the underlying `cosmology` field
@@ -32,7 +42,6 @@ The default constructors can be built using only the first 3 or 4 parameters.
 - `Ωm`: the matter density parameter, delegated to the underlying `cosmology` field
 - `Ωr`: the radiation density parameter, delegated to the underlying `cosmology` field
 - `Ωk`: the curvature density parameter, delegated to the underlying `cosmology` field (returns 0 for flat cosmologies)
-
 
 # Examples
 ```
@@ -52,7 +61,6 @@ cosmo3 = CosmologicalModel(h, Ωm, Ωk; Tcmb = Tcmb,  Nν = Nν) # if geometry i
 cosmo4 = CosmologicalModel(h, Ωm, Ωk, Ωr; Tcmb = Tcmb,  Nν = Nν) # includes radiation and non-flat geometry 
 ```
 
-
 # To do
 . Consider taking `Unitful` quantities.
 """
@@ -60,7 +68,7 @@ struct CosmologicalModel{C <: AbstractCosmology, T <: Real, FF, TF}
 	Ωb::T
 	Tcmb::T
 	Nν::T
-	wEOSΛ::SVector{2, T}
+	wEOSΛ::NTuple{2, T}
 	cosmology::C
 	fromRedshift::FF
 	toRedshift::TF
@@ -69,7 +77,7 @@ struct CosmologicalModel{C <: AbstractCosmology, T <: Real, FF, TF}
 		Ωb_ = T(Ωb)
 		Tcmb_ = T(Tcmb)
 		Nν_ = T(Nν)
-		wEOSΛ = (C <: Union{Cosmology.FlatWCDM, Cosmology.OpenWCDM, Cosmology.ClosedWCDM}) ? SVector{2, T}(T(cosmo.w0), T(cosmo.wa)) : SVector{2, T}(-one(T), zero(T))
+		wEOSΛ = (C <: Union{Cosmology.FlatWCDM, Cosmology.OpenWCDM, Cosmology.ClosedWCDM}) ? (T(cosmo.w0), T(cosmo.wa)) : (-one(T), zero(T))
 		zSamples = isnothing(z) ? prepareRedshiftSamples(T) : convert(Vector{T}, z)
 		funcFrom = conversionsFromRedshift(cosmo, T)
 		funcTo = conversionsToRedshift(cosmo, zSamples, T)
@@ -131,6 +139,8 @@ end
 @inline Base.propertynames(::CosmologicalModel) = (:Ωb, :Tcmb, :Nν, :wEOSΛ, :cosmology, :fromRedshift, :toRedshift, :h, :ΩΛ, :Ωm, :Ωr, :Ωk)
 
 
+
+
 # ----------------------------------------------------------------------------------------------- #
 # 
 @doc """
@@ -139,12 +149,12 @@ end
 Convenience constructor for the Planck 2018 cosmological parameters (TT,TE,EE+lowE+lensing).
 
 # Reference
-"Planck 2018 results. VI. Cosmological parameters"
-Planck Collaboration
-Astronomy and Astrophysics 641 (2020) A6
-arXiv:1807.06209
-doi:10.1051/0004-6361/201833910
-bibkey: planck2020a
+	"Planck 2018 results. VI. Cosmological parameters"
+	Planck Collaboration
+	Astronomy and Astrophysics 641 (2020) A6
+	arXiv:1807.06209
+	doi:10.1051/0004-6361/201833910
+	bibkey: planck2020a
 """
 function CosmologyPlanck(; T::Type = Float64)
 	c0 = Cosmology.cosmology()
@@ -178,7 +188,6 @@ Determine whether a `CosmologicalModel` has an open geometry.
 - `cosmology` [`CosmologicalModel`]: the cosmological model
 """
 @inline isOpen(cosmology::CosmologicalModel) = cosmology.cosmology isa Cosmology.AbstractOpenCosmology
-
 
 
 # ----------------------------------------------------------------------------------------------- #
@@ -222,38 +231,18 @@ Determine whether a `CosmologicalModel` is described by warm dark matter.
 
 # ----------------------------------------------------------------------------------------------- #
 # 
-@doc """
-Get type of values contained in `CosmologicalModel` object.
-"""
 @inline Base.eltype(::CosmologicalModel{C, T}) where {C, T} = T
+@inline Base.eltype(cosmo::AbstractCosmology) = typeof(cosmo.h)
 
-
-# ----------------------------------------------------------------------------------------------- #
-# 
-@doc """
-Object equality comparison.
-"""
-function Base.:(==)(cosmol1::CosmologicalModel, cosmol2::CosmologicalModel)
+Base.:(==)(cosmol1::CosmologicalModel, cosmol2::CosmologicalModel) = begin
 	return getfield(cosmol1, :cosmology) == getfield(cosmol2, :cosmology) && cosmol1.Ωb == cosmol2.Ωb && cosmol1.Nν == cosmol2.Nν && cosmol1.wEOSΛ == cosmol2.wEOSΛ
 end
 
-
-# ----------------------------------------------------------------------------------------------- #
-# 
-@doc """
-Type conversion.
-"""
-function Base.convert(::Type{T}, cosmology::CosmologicalModel{C, U}) where {C, T <: Real, U}
+Base.convert(::Type{T}, cosmology::CosmologicalModel{C, U}) where {C, T <: Real, U} = begin
 	return CosmologicalModel{typeof(convert(T, cosmology.cosmology)), T}(convert(T, cosmology.cosmology); Ωb = cosmology.Ωb, Nν = cosmology.Nν, Tcmb = cosmology.Tcmb)
 end
 
-
-# ----------------------------------------------------------------------------------------------- #
-# 
-@doc """
-Promotion rules.
-"""
-function Base.promote_rule(::Type{CosmologicalModel{C, T1, FF1, TF1}}, ::Type{CosmologicalModel{C, T2, FF2, TF2}}) where {C, T1, T2, FF1, TF1, FF2, TF2}
+Base.promote_rule(::Type{CosmologicalModel{C, T1, FF1, TF1}}, ::Type{CosmologicalModel{C, T2, FF2, TF2}}) where {C, T1, T2, FF1, TF1, FF2, TF2} = begin
 	return CosmologicalModel{C, promote_type(T1, T2)}
 end
 

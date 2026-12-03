@@ -1,3 +1,14 @@
+export
+	hubbleConstant,
+	hubbleDistance,
+	hubbleTime,
+	hubbleParameter,
+	scalingFunctionHubbleParameter,
+	comovingVolume,
+	comovingVolumeElement,
+	comovingElement
+	
+
 # ----------------------------------------------------------------------------------------------- #
 # 
 @doc raw""" 
@@ -5,7 +16,7 @@
 
 Compute the scaling function for the Hubble parameter (often dubbed `E`):  
 ```math
-E(z) = \frac{H(z)}{H(0)} \sqrt{\Omega_r (1 + z)^4 + \Omega_m (1 + z)^3 + \Omega_k (1 + z)^2 + \Omega_\Lambda}
+E(z) = \frac{H(z)}{H(0)} = \sqrt{\Omega_r (1 + z)^4 + \Omega_m (1 + z)^3 + \Omega_k (1 + z)^2 + \Omega_\Lambda}
 ```
 This follows the definition from Peebles 1993 (p. ~310-322), adopted by Hogg, arXiv:astro-ph/9905116.  
 
@@ -59,7 +70,6 @@ end
 
 Compute the present-day Hubble constant.
 
-
 # Input
 - `cosmo` [`CosmologicalModel`]: the cosmological model
 """
@@ -75,7 +85,6 @@ end
 
 Compute the scale factor for a given cosmology. 
 This should be the same for all cosmologies, by definition, but passing this argument fixes the correct type.
-
 
 # Input
 - `cosmo` [`CosmologicalModel`]: the cosmological model 
@@ -106,7 +115,6 @@ end
 
 Computes the Hubble distance for a given cosmology and possibly at a given redshift.
 
-
 # Input
 - `cosmo` [`CosmologicalModel`]: the cosmological model 
 - `z` [`Real`]: the redshift 
@@ -134,8 +142,7 @@ end
 	hubbleTime(cosmo)
 	hubbleTime(cosmo, z)
 
-Computes the Hubble distance for a given cosmology and possibly at a given redshift.  
-
+Computes the Hubble time for a given cosmology and possibly at a given redshift.
 
 # Input
 - `cosmo` [`CosmologicalModel`]: the cosmological model 
@@ -161,8 +168,7 @@ end
 	ageOfUniverse(cosmo)
 	ageOfUniverse(cosmo, z)
 
-Computes the Hubble distance for a given cosmology and possibly at a given redshift.  
-
+Computes the age of the universe for a given cosmology, at present time or at a given redshift.
 
 # Input
 - `cosmo` [`CosmologicalModel`]: the cosmological model 
@@ -171,12 +177,15 @@ Computes the Hubble distance for a given cosmology and possibly at a given redsh
 function ageOfUniverse(cosmo::CosmologicalModel)
 	return Cosmology.age(cosmo.cosmology, zero(eltype(cosmo)))
 end
+
 function ageOfUniverse(cosmo::CosmologicalModel, z::Real)
 	return Cosmology.age(cosmo.cosmology, z)
 end
+
 function ageOfUniverse(cosmo::CosmologicalModel, z::Redshift)
 	return ageOfUniverse(cosmo, z.value)
 end
+
 function ageOfUniverse(cosmo::CosmologicalModel, a::ScaleFactor)
 	return ageOfUniverse(cosmo, convert(Redshift, a))
 end
@@ -197,9 +206,11 @@ Calculates the comoving volume at a given redshift.
 function comovingVolume(cosmo::CosmologicalModel, z::Real)
 	return Cosmology.comoving_volume(cosmo.cosmology, z)
 end
+
 function comovingVolume(cosmo::CosmologicalModel, z::Redshift)
 	return comovingVolume(cosmo, z.value)
 end
+
 function comovingVolume(cosmo::CosmologicalModel, a::ScaleFactor)
 	return comovingVolume(cosmo, convert(Redshift, a))
 end
@@ -220,9 +231,11 @@ Calculates the comoving volume element at a given redshift.
 function comovingVolumeElement(cosmo::CosmologicalModel, z::Real)
 	return Cosmology.comoving_volume_element(cosmo.cosmology, z)
 end
+
 function comovingVolumeElement(cosmo::CosmologicalModel, z::Redshift)
 	return comovingVolumeElement(cosmo, z.value)
 end
+
 function comovingVolumeElement(cosmo::CosmologicalModel, a::ScaleFactor)
 	return comovingVolumeElement(cosmo, convert(Redshift, a))
 end
@@ -251,9 +264,11 @@ NOTE: check nomenclature.
 function comovingElement(cosmo::CosmologicalModel, z::Real)
 	return hubbleDistance(cosmo, z) / Cosmology.E(cosmo.cosmology, z) / (1 + z)
 end
+
 function comovingElement(cosmo::CosmologicalModel, z::Redshift)
 	return comovingElement(cosmo, z.value)
 end
+
 function comovingElement(cosmo::CosmologicalModel, a::ScaleFactor)
 	return comovingElement(cosmo, convert(Redshift, a))
 end

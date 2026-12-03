@@ -7,13 +7,12 @@
 
 Display information of `CosmologicalModel` types.
 
-
 # Input
 - `io` [`IO`]: `IO`-type objects with standard output 
 - `cosmology` [`CosmologicalModel`]: the cosmological model object 
 """
-function Base.show(io::IO, cosmology::CosmologicalModel)
-	printstyled(io, "$(typeof(cosmology)) = \n"; bold = true)
+function Base.show(io::IO, cosmology::CosmologicalModel{C, T}) where {C, T}
+	printstyled(io, "CosmologicalModel{$(C), $(T)} = \n"; bold = true)
 	if isFlat(cosmology)
 		print(io, "  . shape: flat\n")
 	elseif isOpen(cosmology)
@@ -42,7 +41,6 @@ end
 
 Display information of `Redshift` types.
 
-
 # Input
 - `io` [`IO`]: `IO`-type objects with standard output 
 - `z` [`Redshift`]: the redshift 
@@ -60,7 +58,6 @@ end
 	println(io, a)
 
 Display information about `ScaleFactor` types.
-
 
 # Input
 - `io` [`IO`]: `IO`-type objects with standard output 
@@ -81,7 +78,6 @@ end
 Display information about `AbstractDistanceMeasure` types.
 Note that distances are cosmology-dependent, but this information is not displayed.
 
-
 # Input
 - `io` [`IO`]: `IO`-type objects with standard output 
 - `d` [`AbstractDistanceMeasure`]: a distance object 
@@ -100,7 +96,6 @@ end
 
 Display information about `AbstractTimeMeasure` types.
 Note that times are cosmology-dependent, but this information is not displayed.
-
 
 # Input
 - `io` [`IO`]: `IO`-type objects with standard output 

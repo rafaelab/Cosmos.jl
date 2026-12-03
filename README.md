@@ -10,8 +10,19 @@ Pragmatic helpers for cosmology that wrap [Cosmology.jl](https://github.com/Juli
 
 - `CosmologicalModel` keeps planck-compatible defaults, cached interpolation tables (distance/time ↔ redshift), and guards for optional parameters (e.g., baryons).
 - Distance/time wrappers such as `DistanceComoving`, `DistanceLightTravel`, `TimeLookback`, and `TimeConformal` work with `Redshift`/`ScaleFactor` conversions out of the box.
-- Typed conversion tables (`NamedTuple`s) keep lookups fast and avoid repeated `Dict` allocations.
+- Concretely typed conversion tables keep lookups fast, type-stable and allocation-free.
 - `CosmologyPlanck()` seeds the default cosmology, so you can build conversions without wiring up parameters manually.
+
+## Installation
+
+Requires Julia 1.10 or newer.
+On Julia 1.11+:
+
+```julia
+] add https://github.com/rafaelab/Cosmos.jl
+```
+
+On Julia 1.10, first run `] add https://github.com/rafaelab/Cosmonstants.jl` (unregistered dependency; Julia 1.10 does not support `[sources]`).
 
 ## Getting started
 
@@ -52,4 +63,4 @@ Fixes and extensions are welcome. Please keep tests green, prefer descriptive do
 
 ## License
 
-MIT © Rafael Abreu
+MIT © Rafael Alves Batista

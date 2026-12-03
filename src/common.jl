@@ -8,6 +8,16 @@ const Maybe{T} = Union{Nothing, T}
 
 
 # ----------------------------------------------------------------------------------------------- #
+#
+@doc """
+Concrete `Unitful` quantity types used to store distances (in Mpc) and times (in yr).
+Using concrete types (instead of `Length{T}` / `Time{T}`, which leave the unit free) keeps the distance and time measures type-stable.
+"""
+const DistanceQuantity{T} = Quantity{T, 𝐋, typeof(u"Mpc")}
+const TimeQuantity{T} = Quantity{T, 𝐓, typeof(u"yr")}
+
+
+# ----------------------------------------------------------------------------------------------- #
 # 
 for cosmologyType ∈ ("FlatLCDM", "OpenLCDM", "ClosedLCDM", "FlatWCDM", "OpenWCDM", "ClosedWCDM")
 	@eval begin
@@ -31,43 +41,6 @@ for cosmologyType ∈ ("FlatLCDM", "OpenLCDM", "ClosedLCDM", "FlatWCDM", "OpenWC
 			return $(Symbol("$(cosmologyType)")){promote_type(T, U)}
 		end
 	end
-end
-
-# ----------------------------------------------------------------------------------------------- #
-# 
-@doc """
-Get the underlying data type of an `AbstractCosmology` object (from `Cosmology.jl`).
-"""
-@inline Base.eltype(cosmo::AbstractCosmology) = typeof(cosmo.h)
-
-
-# ----------------------------------------------------------------------------------------------- #
-# 
-@doc """
-Define global variable to hold information about the default cosmological model.
-"""
-const defaultCosmologyRef = Ref{Any}(nothing)
-function defaultCosmology()::CosmologicalModel
-	cosmo = defaultCosmologyRef[]
-	if isnothing(cosmo)
-		cosmo = CosmologyPlanck()
-		setDefaultCosmology(cosmo)
-	end
-	return cosmo
-end
-
-# ----------------------------------------------------------------------------------------------- #
-# 
-@doc """
-Set the value of the global default cosmological model.
-This will enable faster function calls. 
-For instances, instead of `d = DistanceComovingTransverse(1., cosmology)`, the second argument will become the default value.
-"""
-function setDefaultCosmology(cosmology)
-	return (defaultCosmologyRef[] = cosmology)
-end
-function getDefaultCosmology()
-	return defaultCosmologyRef[]
 end
 
 

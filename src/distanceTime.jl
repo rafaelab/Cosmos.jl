@@ -1,6 +1,22 @@
-# ----------------------------------------------------------------------------------------------- #
-# 
+export
+	DistanceLightTravel,
+	DistanceComoving,
+	DistanceLuminosity,
+	DistanceAngularDiameter,
+	DistanceTransverseComoving,
+	TimeLookback,
+	TimeConformal
+
+
+
+###################################################################################################
+#                                  define abstract super types                                    #
+###################################################################################################
+
+
 @doc """
+	AbstractDistanceMeasure
+
 Abstract supertype for distance measurements.  
 Sub-types include: 
 - `DistanceComoving`
@@ -12,9 +28,10 @@ Sub-types include:
 abstract type AbstractDistanceMeasure end
 
 
-# ----------------------------------------------------------------------------------------------- #
-# 
+
 @doc """
+	AbstractTimeMeasure
+
 Abstract supertype for time measurements.
 Sub-types include: 
 - `TimeLookback`,
@@ -23,8 +40,12 @@ Sub-types include:
 abstract type AbstractTimeMeasure end
 
 
-# ----------------------------------------------------------------------------------------------- #
-#
+
+###################################################################################################
+#                               generation of distance measure types                              #
+###################################################################################################
+
+
 @doc """
 	generateDistanceType(distanceTypeSym, info)
 
@@ -52,13 +73,13 @@ macro generateDistanceType(distanceTypeSym, info)
 		- `d` [`Length{T}`]: the distance
 		"""
 	return esc(quote
-		mutable struct $(name){T <: Real} <: AbstractDistanceMeasure
-			cosmology::CosmologicalModel
-			value::Length{T}
+		struct $(name){T <: Real, M <: CosmologicalModel} <: AbstractDistanceMeasure
+			cosmology::M
+			value::DistanceQuantity{T}
 
 			$(name){T}(cosmology::CosmologicalModel{C, T}, distance::Length) where {C, T} = begin
 				val = T(ustrip(uconvert(u"Mpc", distance))) * u"Mpc"
-				return new{T}(cosmology, val)
+				return new{T, typeof(cosmology)}(cosmology, val)
 			end
 		end
 		@doc $(doc) $(name)
@@ -108,7 +129,6 @@ end
 	"""
 )
 
-
 @generateDistanceType(
 	AngularDiameter,
 	"""
@@ -128,8 +148,13 @@ end
 )
 
 
-# ----------------------------------------------------------------------------------------------- #
-#
+
+
+###################################################################################################
+#                                generation of time measure types                                 #
+###################################################################################################
+
+
 @doc """
 	generateTimeType(timeTypeSym, info)
 
@@ -157,13 +182,13 @@ macro generateTimeType(timeTypeSym, info)
 		- `t` [`Time{T}`]: the time
 		"""
 	return esc(quote
-		mutable struct $(name){T <: Real} <: AbstractTimeMeasure
-			cosmology::CosmologicalModel
-			value::Time{T}
+		struct $(name){T <: Real, M <: CosmologicalModel} <: AbstractTimeMeasure
+			cosmology::M
+			value::TimeQuantity{T}
 
 			$(name){T}(cosmology::CosmologicalModel{C, T}, time::Time) where {C, T} = begin
 				val = T(ustrip(uconvert(u"yr", time))) * u"yr"
-				return new{T}(cosmology, val)
+				return new{T, typeof(cosmology)}(cosmology, val)
 			end
 		end
 		@doc $(doc) $(name)
@@ -198,7 +223,6 @@ end
 	"""
 )
 
-
 @generateTimeType(
 	Conformal,
 	"""
@@ -211,9 +235,9 @@ end
 
 
 
-# ----------------------------------------------------------------------------------------------- #
+###################################################################################################
 #                                  implementation of accessors                                    #
-# ----------------------------------------------------------------------------------------------- #
+###################################################################################################
 
 for measure ∈ ("DistanceLightTravel", "DistanceComoving", "DistanceLuminosity", "DistanceAngularDiameter", "DistanceComovingTransverse", "TimeLookback", "TimeConformal")
 	name = Symbol("$(measure)")
@@ -222,9 +246,10 @@ for measure ∈ ("DistanceLightTravel", "DistanceComoving", "DistanceLuminosity"
 	end
 end
 
-# ----------------------------------------------------------------------------------------------- #
+
+###################################################################################################
 #                                    conversions and pipe                                         #
-# ----------------------------------------------------------------------------------------------- #
+###################################################################################################
 
 for distanceType1 ∈ ("LightTravel", "Comoving", "Luminosity", "AngularDiameter", "ComovingTransverse")
 	for distanceType2 ∈ ("LightTravel", "Comoving", "Luminosity", "AngularDiameter", "ComovingTransverse")
