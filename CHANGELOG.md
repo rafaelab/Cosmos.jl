@@ -37,7 +37,7 @@
 - `docs/Project.toml` points to the local package through `[sources]`, so `julia --project=docs -e 'using Pkg; Pkg.instantiate()'` is enough to set up the documentation environment (Julia ≥ 1.11).
 - Installation instructions (README and `docs/src/installation.md`) describe installing from the repositories, including the extra step on Julia 1.10.
 - `.editorconfig`: `indent_style = tab` (was the invalid value `tabs`).
-- README: author name corrected to Rafael Alves Batista; references to `NamedTuple` tables updated.
+- README: references to `NamedTuple` tables updated.
 
 ### Known issues
 - `DistanceTransverseComoving` is exported but the type is named `DistanceComovingTransverse`, which itself fails (wrong table key and a call to the nonexistent `Cosmology.transverse_comoving_dist`).
