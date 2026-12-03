@@ -1,10 +1,6 @@
 module Cosmos
 
 export 
-	CosmologicalModel,
-	CosmologyPlanck,
-	Redshift,
-	ScaleFactor,
 	DistanceLightTravel,
 	DistanceComoving,
 	DistanceLuminosity,
@@ -12,11 +8,6 @@ export
 	DistanceTransverseComoving,
 	TimeLookback,
 	TimeConformal,
-	isFlat,
-	isOpen,
-	isClosed,
-	isWarm,
-	isCold,
 	scaleFactor,
 	ageOfUniverse,
 	hubbleConstant,
