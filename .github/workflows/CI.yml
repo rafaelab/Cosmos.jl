@@ -10,11 +10,14 @@ on:
 
 jobs:
   test:
+    name: Julia ${{ matrix.version }} - ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-24.04]
+        version: ['1.10', '1.11', '1.12', '1']
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -22,24 +25,21 @@ jobs:
       - name: Set up Julia
         uses: julia-actions/setup-julia@v2
         with:
-          version: '1.12'
+          version: ${{ matrix.version }}
 
-      - name: Cache Julia dependencies and precompilation
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.julia/artifacts
-            ~/.julia/compiled
-            ~/.julia/packages
-          key: julia-deps-${{ runner.os }}-${{ hashFiles('**/Manifest.toml') }}
-          restore-keys: |
-            julia-deps-${{ runner.os }}-
-            
-      - name: Install dependencies
-        run: julia --project -e 'using Pkg; Pkg.instantiate()'
+      - name: Cache Julia artifacts, packages and precompilation
+        uses: julia-actions/cache@v2
+
+      # Julia 1.10 ignores the `[sources]` section of Project.toml, and Cosmonstants.jl is not registered
+      - name: Add unregistered dependencies (Julia 1.10)
+        if: matrix.version == '1.10'
+        run: julia --project -e 'using Pkg; Pkg.add(url = "https://github.com/rafaelab/Cosmonstants.jl")'
+
+      - name: Build package
+        uses: julia-actions/julia-buildpkg@v1
 
       - name: Run tests
-        run: julia --project -e 'using Pkg; Pkg.test()'
+        uses: julia-actions/julia-runtest@v1
 
   docs:
     runs-on: macos-latest
@@ -50,9 +50,12 @@ jobs:
       - name: Set up Julia
         uses: julia-actions/setup-julia@v2
         with:
-          version: '1.12'
+          version: '1'
 
-      - name: Develop package  in docs environment and install dependencies
+      - name: Cache Julia artifacts, packages and precompilation
+        uses: julia-actions/cache@v2
+
+      - name: Develop package in docs environment and install dependencies
         run: |
           julia --project=docs -e '
             using Pkg
