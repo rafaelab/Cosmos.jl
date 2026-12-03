@@ -1,3 +1,6 @@
 [deps]
 Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
 Cosmos = "78433a98-c9b8-45ad-92d3-77baa2d1b51d"
+
+[sources]
+Cosmos = {path = ".."}

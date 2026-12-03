@@ -34,6 +34,7 @@
 
 ### Infrastructure and documentation
 - CI tests Julia 1.10, 1.11, 1.12 and the latest release, using `julia-actions/cache`, `julia-buildpkg` and `julia-runtest`. On Julia 1.10, which does not support `[sources]`, the unregistered Cosmonstants.jl is added by URL before testing.
+- `docs/Project.toml` points to the local package through `[sources]`, so `julia --project=docs -e 'using Pkg; Pkg.instantiate()'` is enough to set up the documentation environment (Julia ≥ 1.11).
 - Installation instructions (README and `docs/src/installation.md`) describe installing from the repositories, including the extra step on Julia 1.10.
 - `.editorconfig`: `indent_style = tab` (was the invalid value `tabs`).
 - README: author name corrected to Rafael Alves Batista; references to `NamedTuple` tables updated.
