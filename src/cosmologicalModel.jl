@@ -177,8 +177,6 @@ Determine whether a `CosmologicalModel` has a flat geometry.
 @inline isFlat(cosmology::CosmologicalModel) = cosmology.cosmology isa Cosmology.AbstractFlatCosmology
 
 
-# ----------------------------------------------------------------------------------------------- #
-# 
 @doc """
 	isOpen(cosmology)	
 
@@ -190,8 +188,6 @@ Determine whether a `CosmologicalModel` has an open geometry.
 @inline isOpen(cosmology::CosmologicalModel) = cosmology.cosmology isa Cosmology.AbstractOpenCosmology
 
 
-# ----------------------------------------------------------------------------------------------- #
-# 
 @doc """
 	isClosed(cosmology)
 
@@ -216,8 +212,6 @@ Determine whether a `CosmologicalModel` is described by cold dark matter.
 @inline isCold(::CosmologicalModel{C}) where {C} = C <: Union{Cosmology.FlatLCDM, Cosmology.OpenLCDM, Cosmology.ClosedLCDM}
 
 
-# ----------------------------------------------------------------------------------------------- #
-# 
 @doc """
 	isWarm(cosmology)
 

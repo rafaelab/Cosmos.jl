@@ -136,8 +136,6 @@ function hubbleDistance(cosmo::CosmologicalModel, a::ScaleFactor)
 end
 
 
-# ----------------------------------------------------------------------------------------------- #
-# 
 @doc """ 
 	hubbleTime(cosmo)
 	hubbleTime(cosmo, z)
@@ -216,8 +214,6 @@ function comovingVolume(cosmo::CosmologicalModel, a::ScaleFactor)
 end
 
 
-# ----------------------------------------------------------------------------------------------- #
-# 
 @doc """
 	comovingVolumeElement(cosmology, z)
 
@@ -241,8 +237,6 @@ function comovingVolumeElement(cosmo::CosmologicalModel, a::ScaleFactor)
 end
 
 
-# ----------------------------------------------------------------------------------------------- #
-# 
 @doc raw"""
 	comovingElement(cosmology, z)
 	comovingElement(cosmology, a)
