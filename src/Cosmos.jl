@@ -1,13 +1,6 @@
 module Cosmos
 
 export 
-	DistanceLightTravel,
-	DistanceComoving,
-	DistanceLuminosity,
-	DistanceAngularDiameter,
-	DistanceTransverseComoving,
-	TimeLookback,
-	TimeConformal,
 	scaleFactor,
 	ageOfUniverse,
 	hubbleConstant,
