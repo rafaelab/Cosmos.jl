@@ -1,6 +1,23 @@
 # Change log
 
 
+## Unreleased
+
+
+## 1.4.1 - 2026-12-09
+
+### Fixed
+- The package failed to load (`UndefVarError: cosmologyType not defined`) because of the signature lines added to the docstrings of the generated `convert` and `promote_rule` methods in `src/common.jl`. Those lines now insert the type name while the methods are generated, e.g. `convert(::Type{FlatLCDM{T}}, cosmo::FlatLCDM{U})`.
+- `DistanceTransverseComoving` works. The type was defined as `DistanceComovingTransverse` (unexported, and the exported name did not exist), looked up the wrong table, and called the nonexistent `Cosmology.transverse_comoving_dist` (now `Cosmology.comoving_transverse_dist`).
+- Constructors of distance and time measures from `ScaleFactor` (e.g. `DistanceComoving(cosmo, ScaleFactor(0.5))`, `TimeLookback(ScaleFactor(0.5), ScaleFactor(1.))`) no longer throw; they give the same result as the corresponding `Redshift` constructors.
+- `convert(TimeConformal, t::TimeLookback)` (and the reverse, including `|>`) no longer throws a `MethodError`; `convert(TimeConformal{T}, t::TimeLookback)` works for any `T`.
+- Density functions (`computeCriticalDensity`, `computeMatterDensity`, …) no longer throw: they referred to an undefined `G` instead of `NewtonianConstantOfGravitation`.
+- `ScaleFactor(0.)` throws a `DomainError`, as its error message already stated (it was accepted and gave z = Inf).
+
+### Removed
+- `calculateDensityPhotons` from the exports: it was exported but never defined.
+
+
 ## 1.4.0 - 2026-12-02
 
 ### Fixed

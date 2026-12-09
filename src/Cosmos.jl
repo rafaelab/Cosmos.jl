@@ -11,7 +11,6 @@ export
 	comovingVolume,
 	comovingVolumeElement,
 	comovingElement,
-	calculateDensityPhotons,
 	# calculateDensityNeutrinos,
 	computeCriticalDensity,
 	computeMatterDensity,
