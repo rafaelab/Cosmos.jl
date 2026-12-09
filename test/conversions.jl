@@ -72,6 +72,7 @@ end
 	@test_throws DomainError Redshift(TimeLookback(cosmo, 1e3 * u"Gyr"))
 	@test_throws DomainError Redshift(-1.)
 	@test_throws DomainError ScaleFactor(-0.5)
+	@test_throws DomainError ScaleFactor(0.)
 end
 
 
@@ -110,4 +111,70 @@ end
 
 	tc = convert(TimeConformal{Float32}, TimeConformal(cosmo, Redshift(0.5)))
 	@test eltype(tc) == Float32
+end
+
+
+@testset "Transverse comoving distance" begin
+	@test isdefined(Cosmos, :DistanceTransverseComoving)
+
+	# flat universe: dM = dC
+	planck = CosmologyPlanck()
+	for z ∈ (0.1, 1., 5.)
+		dM = DistanceTransverseComoving(planck, Redshift(z)).value
+		dC = DistanceComoving(planck, Redshift(z)).value
+		@test isapprox(dM, dC; rtol = 1e-10)
+	end
+
+	# curved universes: agrees with Cosmology.jl and round-trips
+	for cosmo ∈ (CosmologicalModel(0.69, 0.29, 0.06), CosmologicalModel(0.69, 0.29, -0.06)), z ∈ (0.1, 1., 4.)
+		dM = DistanceTransverseComoving(cosmo, Redshift(z))
+		@test isapprox(ustrip(u"Mpc", dM.value), ustrip(u"Mpc", Cosmology.comoving_transverse_dist(cosmo.cosmology, z)); rtol = 1e-10)
+		@test isapprox(Redshift(dM).value, z; rtol = 1e-5)
+	end
+end
+
+
+@testset "Constructors from ScaleFactor" begin
+	cosmo = CosmologyPlanck()
+	Cosmos.setDefaultCosmology(cosmo)
+	a = ScaleFactor(0.5)
+	z = Redshift(1.)
+
+	@test DistanceComoving(cosmo, a).value == DistanceComoving(cosmo, z).value
+	@test DistanceComoving(a).value == DistanceComoving(cosmo, z).value
+	@test DistanceComoving(cosmo, a, ScaleFactor(1.)).value == DistanceComoving(cosmo, z, Redshift(0.)).value
+	@test DistanceComoving(a, ScaleFactor(1.)).value == DistanceComoving(cosmo, z, Redshift(0.)).value
+	@test TimeLookback(cosmo, a).value == TimeLookback(cosmo, z).value
+	@test TimeLookback(a).value == TimeLookback(cosmo, z).value
+	@test TimeLookback(cosmo, a, ScaleFactor(1.)).value == TimeLookback(cosmo, z, Redshift(0.)).value
+	@test convert(DistanceComoving, a, cosmo) isa DistanceComoving{Float64}
+end
+
+
+@testset "Conversions between time measures" begin
+	cosmo = CosmologyPlanck()
+	tl = TimeLookback(cosmo, Redshift(1.))
+	tc = TimeConformal(cosmo, Redshift(1.))
+
+	@test convert(TimeConformal, tl) isa TimeConformal{Float64}
+	@test isapprox(convert(TimeConformal, tl).value, tc.value; rtol = 1e-5)
+	@test isapprox((tl |> TimeConformal).value, tc.value; rtol = 1e-5)
+	@test eltype(convert(TimeConformal{Float32}, tl)) == Float32
+end
+
+
+@testset "Densities" begin
+	cosmo = CosmologyPlanck()
+	ρc = computeCriticalDensity(cosmo)
+
+	# ρc = 3 H₀² / 8πG = 1.87834 × 10⁻²⁶ h² kg m⁻³ (PDG)
+	@test isapprox(ustrip(u"kg/m^3", ρc) / cosmo.h ^ 2, 1.87834e-26; rtol = 1e-4)
+	@test isapprox(computeMatterDensity(cosmo), cosmo.Ωm * ρc; rtol = 1e-12)
+	@test isapprox(computeDarkEnergyDensity(cosmo), cosmo.ΩΛ * ρc; rtol = 1e-12)
+	@test isapprox(computeRadiationDensity(cosmo), cosmo.Ωr * ρc; rtol = 1e-12)
+	@test isapprox(computeBaryonDensity(cosmo), cosmo.Ωb * ρc; rtol = 1e-12)
+	@test computeCurvatureDensity(cosmo) == 0. * ρc
+
+	# ρc(z) = ρc(0) E²(z)
+	@test isapprox(computeCriticalDensity(cosmo; z = 1.), ρc * scalingFunctionHubbleParameter(cosmo, 1.) ^ 2; rtol = 1e-10)
 end

@@ -1,5 +1,4 @@
 export
-	calculateDensityPhotons,
 	computeCriticalDensity,
 	computeMatterDensity,
 	computeDarkEnergyDensity,
@@ -23,7 +22,7 @@ Computes the critical density of the universe at a given redshift:
 - `z` [`Real`]: the redshift at which to compute the density 
 """
 @inline computeCriticalDensity(cosmology::CosmologicalModel; z::Real = 0.) = begin
-	return upreferred(3. * hubbleParameter(cosmology, z) ^ 2 / 8π / G)
+	return upreferred(3. * hubbleParameter(cosmology, z) ^ 2 / 8π / NewtonianConstantOfGravitation)
 end
 
 

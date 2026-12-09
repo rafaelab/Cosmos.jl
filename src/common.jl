@@ -34,7 +34,7 @@ const TimeQuantity{T} = Quantity{T, 𝐓, typeof(u"yr")}
 for cosmologyType ∈ ("FlatLCDM", "OpenLCDM", "ClosedLCDM", "FlatWCDM", "OpenWCDM", "ClosedWCDM")
 	@eval begin
 		@doc """
-			convert(::Type{$(Symbol("$(cosmologyType)")){T}}, cosmo::$(Symbol("$(cosmologyType)")){U})
+			convert(::Type{$($(cosmologyType)){T}}, cosmo::$($(cosmologyType)){U})
 
 		Useful extensions of `Cosmology.jl` to enable type conversion related to `$($(Symbol("$(cosmologyType)")))`.
 		"""
@@ -49,7 +49,7 @@ for cosmologyType ∈ ("FlatLCDM", "OpenLCDM", "ClosedLCDM", "FlatWCDM", "OpenWC
 		end
 
 		@doc """
-			promote_rule(::Type{$(Symbol("$(cosmologyType)")){T}}, ::Type{$(Symbol("$(cosmologyType)")){U}})
+			promote_rule(::Type{$($(cosmologyType)){T}}, ::Type{$($(cosmologyType)){U}})
 
 		Useful extensions of Cosmology.jl implementing promotion rules.
 		"""

@@ -22,7 +22,7 @@ Sub-types include:
 - `DistanceComoving`
 - `DistanceLightTravel`
 - `DistanceAngularDiameter`
-- `DistanceComovingTransverse`
+- `DistanceTransverseComoving`
 - `DistanceLuminosity`
 """
 abstract type AbstractDistanceMeasure end
@@ -88,12 +88,12 @@ macro generateDistanceType(distanceTypeSym, info)
 		$(name)(cosmology::CosmologicalModel{C, T}, distance::Real) where {C, T} = $(name){T}(cosmology, distance * u"Mpc")
 		$(name)(cosmology::CosmologicalModel{C, T}, z::Redshift, z0::Redshift) where {C, T} = $(name)(cosmology, getfield(cosmology.fromRedshift, $(QuoteNode(label)))(z.value, z0.value))
 		$(name)(cosmology::CosmologicalModel{C, T}, z::Redshift) where {C, T} = $(name)(cosmology, Redshift(T(0.)), z)
-		$(name)(cosmology::CosmologicalModel{C, T}, a::ScaleFactor, a0::ScaleFactor) where {C, T} = $(name){T}(cosmology, Redshift(a), Redshift(a0))
-		$(name)(cosmology::CosmologicalModel{C, T}, a::ScaleFactor) where {C, T} = $(name)(cosmology, ScaleFactor(a), ScaleFactor(T(1.)))
+		$(name)(cosmology::CosmologicalModel{C, T}, a::ScaleFactor, a0::ScaleFactor) where {C, T} = $(name)(cosmology, Redshift(a), Redshift(a0))
+		$(name)(cosmology::CosmologicalModel{C, T}, a::ScaleFactor) where {C, T} = $(name)(cosmology, Redshift(a))
 		$(name)(distance::Union{Length, Real}) = $(name)(defaultCosmology(), distance)
 		$(name)(z::Redshift, z0::Redshift) = $(name)(defaultCosmology(), z, z0)
 		$(name)(z::Redshift) = $(name)(defaultCosmology(), z)
-		$(name)(a::ScaleFactor, a0::ScaleFactor) = $(name){T}(defaultCosmology(), a, a0)
+		$(name)(a::ScaleFactor, a0::ScaleFactor) = $(name)(defaultCosmology(), a, a0)
 		$(name)(a::ScaleFactor) = $(name)(defaultCosmology(), a)
 
 		Redshift{Z}(distance::$(name)) where {Z} = Redshift{Z}(getfield(distance.cosmology.toRedshift, $(QuoteNode(label)))(distance.value))
@@ -139,7 +139,7 @@ end
 )
 
 @generateDistanceType(
-	ComovingTransverse,
+	TransverseComoving,
 	"""
 	For two objects at the same redshift separated by a given angle, the transverse comoving distance depends on the curvature:
 	d_m = d_c	if  Ωk=0
@@ -198,11 +198,11 @@ macro generateTimeType(timeTypeSym, info)
 		$(name)(cosmology::CosmologicalModel{C, T}, z::Redshift, z0::Redshift) where {C, T} = $(name)(cosmology, getfield(cosmology.fromRedshift, $(QuoteNode(label)))(z.value, z0.value))
 		$(name)(cosmology::CosmologicalModel{C, T}, z::Redshift) where {C, T} = $(name)(cosmology, z, Redshift(T(0)))
 		$(name)(cosmology::CosmologicalModel{C, T}, a::ScaleFactor, a0::ScaleFactor) where {C, T} = $(name)(cosmology, Redshift(a), Redshift(a0))
-		$(name)(cosmology::CosmologicalModel{C, T}, a::ScaleFactor) where {C, T} = $(name)(cosmology, ScaleFactor(a), ScaleFactor(T(1.)))
+		$(name)(cosmology::CosmologicalModel{C, T}, a::ScaleFactor) where {C, T} = $(name)(cosmology, Redshift(a))
 		$(name)(time::Union{Time, Real}) = $(name)(defaultCosmology(), time)
 		$(name)(z::Redshift, z0::Redshift) = $(name)(defaultCosmology(), z, z0)
 		$(name)(z::Redshift) = $(name)(defaultCosmology(), z)
-		$(name)(a::ScaleFactor, a0::ScaleFactor) = $(name){T}(defaultCosmology(), a, a0)
+		$(name)(a::ScaleFactor, a0::ScaleFactor) = $(name)(defaultCosmology(), a, a0)
 		$(name)(a::ScaleFactor) = $(name)(defaultCosmology(), a)
 
 		Redshift{Z}(time::$(name)) where {Z} = Redshift{Z}(getfield(time.cosmology.toRedshift, $(QuoteNode(label)))(time.value))
@@ -239,7 +239,7 @@ end
 #                                  implementation of accessors                                    #
 ###################################################################################################
 
-for measure ∈ ("DistanceLightTravel", "DistanceComoving", "DistanceLuminosity", "DistanceAngularDiameter", "DistanceComovingTransverse", "TimeLookback", "TimeConformal")
+for measure ∈ ("DistanceLightTravel", "DistanceComoving", "DistanceLuminosity", "DistanceAngularDiameter", "DistanceTransverseComoving", "TimeLookback", "TimeConformal")
 	name = Symbol("$(measure)")
 	@eval begin
 		Base.eltype(::$(name){T}) where {T} = T
@@ -251,8 +251,8 @@ end
 #                                    conversions and pipe                                         #
 ###################################################################################################
 
-for distanceType1 ∈ ("LightTravel", "Comoving", "Luminosity", "AngularDiameter", "ComovingTransverse")
-	for distanceType2 ∈ ("LightTravel", "Comoving", "Luminosity", "AngularDiameter", "ComovingTransverse")
+for distanceType1 ∈ ("LightTravel", "Comoving", "Luminosity", "AngularDiameter", "TransverseComoving")
+	for distanceType2 ∈ ("LightTravel", "Comoving", "Luminosity", "AngularDiameter", "TransverseComoving")
 		d1 = Symbol("Distance$(distanceType1)")
 		d2 = Symbol("Distance$(distanceType2)")
 
@@ -305,8 +305,8 @@ for timeType1 ∈ ("Lookback", "Conformal")
 				It assumes that the underlying `CosmologicalModel` is the same for both.
 				These conversions assume times with respect to present time (z=0).
 				"""
-				Base.convert(::Type{$(t1){T1}}, t::$(t2){T2}) where {T1, T2} = $(t1){promote_type(T1, T2)}(convert(T1, t.cosmology), Redshift(t))
-				Base.convert(::Type{$(t1)}, t::$(t2){T2}) where {T2} = $(t2) |> $(t1)
+				Base.convert(::Type{$(t1){T1}}, t::$(t2){T2}) where {T1, T2} = $(t1)(convert(T1, t.cosmology), Redshift{T1}(t))
+				Base.convert(::Type{$(t1)}, t::$(t2){T2}) where {T2} = $(t1)(t)
 
 			end
 		end
@@ -315,7 +315,7 @@ end
 
 
 
-for measureType ∈ ("DistanceLightTravel", "DistanceComoving", "DistanceLuminosity", "DistanceAngularDiameter", "DistanceComovingTransverse", "TimeConformal", "TimeLookback")
+for measureType ∈ ("DistanceLightTravel", "DistanceComoving", "DistanceLuminosity", "DistanceAngularDiameter", "DistanceTransverseComoving", "TimeConformal", "TimeLookback")
 	measure = Symbol("$(measureType)")
 	@eval begin
 		@doc """
@@ -342,7 +342,7 @@ for measureType ∈ ("DistanceLightTravel", "DistanceComoving", "DistanceLuminos
 			convert(DistanceComoving, redshift, cosmology)
 			convert(DistanceAngularDiameter, redshift, cosmology)
 			convert(DistanceLightTravel, redshift, cosmology)
-			convert(DistanceComovingTransverse, redshift, cosmology)
+			convert(DistanceTransverseComoving, redshift, cosmology)
 			convert(DistanceLuminosity, redshift, cosmology)
 
 		Type conversion from `Redshift` to `$($(measure))`.
@@ -355,7 +355,7 @@ for measureType ∈ ("DistanceLightTravel", "DistanceComoving", "DistanceLuminos
 			convert(DistanceComoving, scaleFactor, cosmology)
 			convert(DistanceAngularDiameter, scaleFactor, cosmology)
 			convert(DistanceLightTravel, scaleFactor, cosmology)
-			convert(DistanceComovingTransverse, scaleFactor, cosmology)
+			convert(DistanceTransverseComoving, scaleFactor, cosmology)
 			convert(DistanceLuminosity, scaleFactor, cosmology)
 
 		Type conversion from `ScaleFactor` to `$($(measure))`.
@@ -366,7 +366,7 @@ for measureType ∈ ("DistanceLightTravel", "DistanceComoving", "DistanceLuminos
 	end
 end
 
-for measureType ∈ ("DistanceLightTravel", "DistanceComoving", "DistanceLuminosity", "DistanceAngularDiameter", "DistanceComovingTransverse", "TimeConformal", "TimeLookback")
+for measureType ∈ ("DistanceLightTravel", "DistanceComoving", "DistanceLuminosity", "DistanceAngularDiameter", "DistanceTransverseComoving", "TimeConformal", "TimeLookback")
 	measure = Symbol("$(measureType)")
 	@eval begin
 		@doc """

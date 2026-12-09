@@ -31,7 +31,7 @@ struct ScaleFactor{T <: Real}
 	value::T
 	
 	ScaleFactor{T}(a::Real) where {T} = begin
-		a ≥ 0. || throw(DomainError("Scale factor cannot be negative or zero."))
+		a > 0. || throw(DomainError("Scale factor cannot be negative or zero."))
 		return new{T}(a)
 	end
 end

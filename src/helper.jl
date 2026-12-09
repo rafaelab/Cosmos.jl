@@ -66,7 +66,7 @@ RedshiftConversion{T}(cosmo::C, f::F) where {T <: Real, C <: AbstractCosmology, 
 # The wrappers below forward `(z2, z1)` in that same order, except where a difference of one-redshift quantities is taken.
 @inline _redshiftToComovingDistance(cosmo, z2::Real, z1::Real) = Cosmology.comoving_radial_dist(cosmo, z2, z1)
 @inline _redshiftToLuminosityDistance(cosmo, z2::Real, z1::Real) = Cosmology.luminosity_dist(cosmo, z2) - Cosmology.luminosity_dist(cosmo, z1)
-@inline _redshiftToTransverseComovingDistance(cosmo, z2::Real, z1::Real) = Cosmology.transverse_comoving_dist(cosmo, z2, z1)
+@inline _redshiftToTransverseComovingDistance(cosmo, z2::Real, z1::Real) = Cosmology.comoving_transverse_dist(cosmo, z2, z1)
 @inline _redshiftToAngularDiameterDistance(cosmo, z2::Real, z1::Real) = Cosmology.angular_diameter_dist(cosmo, z2, z1)
 @inline _redshiftToLookbackTime(cosmo, z2::Real, z1::Real) = Cosmology.lookback_time(cosmo, z2) - Cosmology.lookback_time(cosmo, z1)
 @inline _redshiftToConformalTime(cosmo, z2::Real, z1::Real) = Cosmology.comoving_radial_dist(cosmo, z2, z1) / SpeedOfLightInVacuum |> u"yr"
