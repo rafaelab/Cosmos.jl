@@ -1,7 +1,8 @@
+.DS_Store
+.vscode
 Manifest.toml
 AGENTS.md
 docs/build/
 test/plots/*
-.DS_Store
 */.DS_Store
 */*/.DS_Store
