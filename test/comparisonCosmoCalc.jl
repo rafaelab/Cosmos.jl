@@ -11,7 +11,7 @@ const rtolCosmoCalcVolume = 2e-3
 
 
 # Set h = 0.69, Omega_m = 0.29, Omega_lambda = 0.71
-@testset "Comparison with CosmoCal - FlatLCDM" begin
+@testset "Comparison with CosmoCalc - FlatLCDM" begin
 	cosmo = CosmologyPlanck()
 
 	z1 = 0.1
@@ -47,7 +47,7 @@ end
 
 
 # Set h = 0.69, Omega_m = 0.29, Omega_lambda = 0.65, Omega_k = 0.06
-@testset "Comparison with CosmoCal - OpenLCDM" begin
+@testset "Comparison with CosmoCalc - OpenLCDM" begin
 	cosmo = CosmologicalModel(0.69, 0.29, 0.06)
 
 	z1 = 0.1

@@ -1,4 +1,5 @@
-
+# ----------------------------------------------------------------------------------------------- #
+#
 @testset "Cosmology functions" begin
 	# Define a sample cosmological model
 	Tcmb = 2.7255
@@ -33,10 +34,20 @@
 		@test comovingVolumeElement(model, 1.0) > 0.0 * u"Mpc^3"
 		@test comovingElement(model, 1.0) > 0.0 * u"Mpc"
 	end
-
-	# @testset "Density Calculations" begin
-	# 	@test calculateDensityPhotons(model, Tcmb) > 0.0 * u"1/m^3"
-	# 	@test calculateDensityNeutrinos(model, Nν, Tcmb) > 0.0 * u"1/m^3"
-	# end
-	
 end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "Background functions: Redshift and ScaleFactor arguments" begin
+	model = CosmologyPlanck()
+	z = 1.
+	functions = (scalingFunctionHubbleParameter, hubbleParameter, hubbleDistance, hubbleTime, ageOfUniverse, comovingVolume, comovingVolumeElement, comovingElement)
+	for f ∈ functions
+		@test f(model, Redshift(z)) == f(model, z)
+		@test f(model, ScaleFactor(1 / (1 + z))) == f(model, z)
+	end
+end
+
+
+# ----------------------------------------------------------------------------------------------- #

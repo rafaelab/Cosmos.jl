@@ -11,40 +11,60 @@ export
 # ----------------------------------------------------------------------------------------------- #
 # 
 @doc raw"""
+	CosmologicalModel(cosmo; Ωb = -1, Tcmb = 2.7255, Nν = 3, z = nothing)
+	CosmologicalModel{C, T}(cosmo; kwargs...)
+	CosmologicalModel(h, Ωm; kwargs...)
+	CosmologicalModel(h, Ωm, Ωk; kwargs...)
+	CosmologicalModel(h, Ωm, Ωk, Ωr; kwargs...)
+
 General struct to hold a `Cosmology.jl` object of type `AbstractCosmology`.
 It exposes the relevant cosmological parameters and adds new ones.
-The equation of state follows the Chevallier-Polarski-Linder parametrisation:  
-	"Accelerating Universes with Scaling Dark Matter"
-	M. Chevallier and D. Polarski
-	International Journal of Modern Physics D 10 (2001) 213.
-	https://arxiv.org/abs/gr-qc/0009008
-	https://doi.org/10.1142/S0218271801000822
-	"Exploring the Expansion History of the Universe"
-	E. Linder
-	Physical Review Letters 90 (2003) 091301.
-	https://doi.org/10.1103/PhysRevLett.90.091301  
+It also stores the tabulated inverse conversions (distance or time to redshift) used by `Redshift` and `ScaleFactor`; the forward conversions are computed directly from `cosmology` by the distance and time measures.
+The equation of state of dark energy follows the Chevallier-Polarski-Linder parametrisation, ``w(a) = w_0 + w_a (1 - a)``.
 
-The default constructors can be built using only the first 3 or 4 parameters.  
+The element type `T` is always that of the underlying cosmology.
+`CosmologicalModel(h, Ωm, …)` uses the floating-point type of the promoted parameters and converts the `Cosmology.jl` object to it.
 
-
-# Members
-- `Ωb` [`T`]: baryon density parameter (set to -1 if unavailable)
-- `Tcmb` [`T`]: CMB temperature at present time in Kelvin (defaults to 2.7255 K, following Planck)
-- `Nν` [`T`]: number of effective neutrino species (defaults to 3)
-- `wEOSΛ` [`NTuple{2, T}`]: equation-of-state parameters for dark energy: $w(a) = w_0 + w_a (1 - a)$; set to $(-1, 0)$ for ΛCDM
+# Fields
 - `cosmology` [`C`]: underlying `Cosmology.jl` object (concrete type, e.g. `FlatLCDM{T}`)
-- `fromRedshift` [`FF`]: a `ConversionsFromRedshift` with concrete callables `(z2, z1) -> distance/time` (fields: `comoving`, `lightTravel`, `luminosity`, `transverseComoving`, `angularDiameter`, `lookback`, `conformal`)
-- `toRedshift` [`TF`]: a `ConversionsToRedshift` with concrete callables `distance/time -> z` (same fields)
+- `Ωb` [`T`]: baryon density parameter (set to -1 if unavailable)
+- `Tcmb` [`T`]: CMB temperature at present time in kelvin (stored only; it does not affect `Ωr`)
+- `Nν` [`T`]: effective number of neutrino species (stored only; it does not affect `Ωr`)
+- `toRedshift` [`ConversionsToRedshift{I, T}`]: tabulated inverse conversions `distance/time -> z` (fields: `comoving`, `lightTravel`, `luminosity`, `transverseComoving`, `angularDiameter`, `lookback`, `conformal`)
 
-# Indirect members
-- `h`: the dimensionless Hubble parameter, delegated to the underlying `cosmology` field
-- `ΩΛ`: the dark energy density parameter, delegated to the underlying `cosmology` field
-- `Ωm`: the matter density parameter, delegated to the underlying `cosmology` field
-- `Ωr`: the radiation density parameter, delegated to the underlying `cosmology` field
-- `Ωk`: the curvature density parameter, delegated to the underlying `cosmology` field (returns 0 for flat cosmologies)
+The following properties are read from `cosmology` instead of being stored:
+- `h` [`T`]: the dimensionless Hubble parameter
+- `ΩΛ` [`T`]: the dark energy density parameter
+- `Ωm` [`T`]: the matter density parameter
+- `Ωr` [`T`]: the radiation density parameter
+- `Ωk` [`T`]: the curvature density parameter (0 for flat cosmologies)
+- `wEOSΛ` [`NTuple{2, T}`]: the parameters ``(w_0, w_a)`` of the equation of state of dark energy; ``(-1, 0)`` for ΛCDM
 
-# Examples
-```
+# Parameters
+- `C`: concrete type of the `Cosmology.jl` object; `CosmologicalModel{C, T}(cosmo)` uses `typeof(cosmo)`, also when `C` is abstract
+- `T`: element type, a concrete type equal to `eltype(cosmology)`
+- `I`: type of the interpolation objects in `toRedshift`
+
+# Constructors
+- `cosmo` [`AbstractCosmology`]: the underlying `Cosmology.jl` object
+- `h` [`Real`]: the dimensionless Hubble parameter
+- `Ωm` [`Real`]: the matter density parameter
+- `Ωk` [`Real`]: the curvature density parameter (default `0`)
+- `Ωr` [`Real`]: the radiation density parameter (when omitted, `Cosmology.cosmology` computes it from its own defaults `Tcmb = 2.7255` K and `Neff = 3.04`)
+
+# Keywords
+- `Ωb` [`Real`]: baryon density parameter (default `-1`, i.e. unavailable)
+- `Tcmb` [`Real`]: CMB temperature at present time in kelvin (default `2.7255`)
+- `Nν` [`Real`]: effective number of neutrino species (default `3`)
+- `z` [`AbstractVector` or `Nothing`]: redshift samples of the inverse tables (default `nothing`, i.e. `prepareRedshiftSamples(T)`)
+
+# Exceptions
+- `ArgumentError` from `CosmologicalModel{C, T}(cosmo)` if `T` is not a concrete type or `T ≠ eltype(cosmo)`; this applies also to `CosmologyPlanck(; T)` and `convert(T, model)`
+
+# Example
+```julia
+import Cosmology
+
 # define parameters
 Tcmb = 2.7255
 h = 0.69
@@ -56,57 +76,63 @@ Nν = 3.04
 
 # some constructors
 cosmo1 = CosmologicalModel(Cosmology.FlatLCDM{Float64}(h, ΩΛ, Ωm, Ωr); Nν = Nν, Tcmb = Tcmb)
-cosmo2 = CosmologicalModel(h, Ωm; Tcmb = Tcmb,  Nν = Nν) # assumes Ωr = 0
-cosmo3 = CosmologicalModel(h, Ωm, Ωk; Tcmb = Tcmb,  Nν = Nν) # if geometry is not flat and Ωr = 0
-cosmo4 = CosmologicalModel(h, Ωm, Ωk, Ωr; Tcmb = Tcmb,  Nν = Nν) # includes radiation and non-flat geometry 
+cosmo2 = CosmologicalModel(h, Ωm; Tcmb = Tcmb, Nν = Nν) # flat; Ωr from the defaults of Cosmology.jl
+cosmo3 = CosmologicalModel(h, Ωm, Ωk; Tcmb = Tcmb, Nν = Nν) # possibly curved; Ωr from the defaults of Cosmology.jl
+cosmo4 = CosmologicalModel(h, Ωm, Ωk, Ωr; Tcmb = Tcmb, Nν = Nν) # possibly curved; Ωr given explicitly
 ```
 
+# Reference
+	"Accelerating Universes with Scaling Dark Matter"
+	M. Chevallier and D. Polarski
+	International Journal of Modern Physics D 10 (2001) 213.
+	https://arxiv.org/abs/gr-qc/0009008
+	https://doi.org/10.1142/S0218271801000822
+	"Exploring the Expansion History of the Universe"
+	E. Linder
+	Physical Review Letters 90 (2003) 091301.
+	https://doi.org/10.1103/PhysRevLett.90.091301
+
 # To do
-. Consider taking `Unitful` quantities.
+- Consider taking `Unitful` quantities.
 """
-struct CosmologicalModel{C <: AbstractCosmology, T <: Real, FF, TF}
+struct CosmologicalModel{C <: AbstractCosmology, T <: Real, I}
+	cosmology::C
 	Ωb::T
 	Tcmb::T
 	Nν::T
-	wEOSΛ::NTuple{2, T}
-	cosmology::C
-	fromRedshift::FF
-	toRedshift::TF
+	toRedshift::ConversionsToRedshift{I, T}
 
-	CosmologicalModel{C, T}(cosmo::C; Ωb::Real = -1., Tcmb::Real = 2.7255, Nν::Real = 3., z::Maybe{AbstractVector} = nothing) where {C <: AbstractCosmology, T <: Real} = begin
-		Ωb_ = T(Ωb)
-		Tcmb_ = T(Tcmb)
-		Nν_ = T(Nν)
-		wEOSΛ = (C <: Union{Cosmology.FlatWCDM, Cosmology.OpenWCDM, Cosmology.ClosedWCDM}) ? (T(cosmo.w0), T(cosmo.wa)) : (-one(T), zero(T))
+	CosmologicalModel(cosmo::AbstractCosmology; Ωb::Real = -1., Tcmb::Real = 2.7255, Nν::Real = 3., z::Maybe{AbstractVector} = nothing) = begin
+		T = eltype(cosmo)
 		zSamples = isnothing(z) ? prepareRedshiftSamples(T) : convert(Vector{T}, z)
-		funcFrom = conversionsFromRedshift(cosmo, T)
-		funcTo = conversionsToRedshift(cosmo, zSamples, T)
-		return new{C, T, typeof(funcFrom), typeof(funcTo)}(Ωb_, Tcmb_, Nν_, wEOSΛ, convert(T, cosmo), funcFrom, funcTo)
+		toRedshift = conversionsToRedshift(cosmo, zSamples, T)
+		return new{typeof(cosmo), T, _interpolationType(toRedshift)}(cosmo, T(Ωb), T(Tcmb), T(Nν), toRedshift)
 	end
 end
 
-CosmologicalModel{T}(cosmo::AbstractCosmology; args...) where {T <: Real} = begin
-	c = convert(T, cosmo)
-	return CosmologicalModel{typeof(c), T}(c; args...)
+CosmologicalModel{C, T}(cosmo::C; args...) where {C <: AbstractCosmology, T <: Real} = begin
+	isconcretetype(T) || throw(ArgumentError("The element type $(T) of the model is not a concrete type; use a concrete type such as Float64."))
+	eltype(cosmo) == T || throw(ArgumentError("The element type $(T) of the model differs from that of the cosmology, $(eltype(cosmo))."))
+	return CosmologicalModel(cosmo; args...)
 end
 
-CosmologicalModel(cosmo::AbstractCosmology; args...) = begin
-	return CosmologicalModel{typeof(cosmo), eltype(cosmo)}(cosmo; args...)
+CosmologicalModel{T}(cosmo::AbstractCosmology; args...) where {T <: Real} = begin
+	return CosmologicalModel(convert(T, cosmo); args...)
 end
 
 CosmologicalModel(h::Real, Ωm::Real; args...) = begin
 	cosmo = Cosmology.cosmology(h = h, OmegaM = Ωm)
-	return CosmologicalModel{typeof(cosmo), typeof(h)}(cosmo; args...)
+	return CosmologicalModel(convert(float(promote_type(typeof(h), typeof(Ωm))), cosmo); args...)
 end
 
 CosmologicalModel(h::Real, Ωm::Real, Ωk::Real; args...) = begin
 	cosmo = Cosmology.cosmology(h = h, OmegaM = Ωm, OmegaK = Ωk)
-	return CosmologicalModel{typeof(cosmo), typeof(h)}(cosmo; args...)
+	return CosmologicalModel(convert(float(promote_type(typeof(h), typeof(Ωm), typeof(Ωk))), cosmo); args...)
 end
 
 CosmologicalModel(h::Real, Ωm::Real, Ωk::Real, Ωr::Real; args...) = begin
 	cosmo = Cosmology.cosmology(h = h, OmegaM = Ωm, OmegaK = Ωk, OmegaR = Ωr)
-	return CosmologicalModel{typeof(cosmo), typeof(h)}(cosmo; args...)
+	return CosmologicalModel(convert(float(promote_type(typeof(h), typeof(Ωm), typeof(Ωk), typeof(Ωr))), cosmo); args...)
 end
 
 
@@ -116,7 +142,7 @@ end
 	getproperty(cosmology, name)
 
 Property access for `CosmologicalModel`.
-The fields `h`, `ΩΛ`, `Ωm`, `Ωr`, `Ωk` are not stored directly; they are delegated to the underlying `cosmology` field to avoid data duplication.
+The properties `h`, `ΩΛ`, `Ωm`, `Ωr`, `Ωk` and `wEOSΛ` are not stored; they are read from the underlying `cosmology` field to avoid data duplication.
 Accessing them in a tight loop is fine; for absolute maximum performance use `cosmology.cosmology.h` etc. to bypass dispatch.
 """
 function Base.getproperty(cosmology::CosmologicalModel{C, T}, name::Symbol) where {C, T}
@@ -131,12 +157,14 @@ function Base.getproperty(cosmology::CosmologicalModel{C, T}, name::Symbol) wher
 		return c.Ω_r
 	elseif name === :Ωk
 		return C <: Union{Cosmology.AbstractClosedCosmology, Cosmology.AbstractOpenCosmology} ? c.Ω_k : zero(T)
+	elseif name === :wEOSΛ
+		return C <: Union{FlatWCDM, OpenWCDM, ClosedWCDM} ? (T(c.w0), T(c.wa)) : (-one(T), zero(T))
 	else
 		return getfield(cosmology, name)
 	end
 end
 
-@inline Base.propertynames(::CosmologicalModel) = (:Ωb, :Tcmb, :Nν, :wEOSΛ, :cosmology, :fromRedshift, :toRedshift, :h, :ΩΛ, :Ωm, :Ωr, :Ωk)
+@inline Base.propertynames(::CosmologicalModel) = (:cosmology, :Ωb, :Tcmb, :Nν, :toRedshift, :h, :ΩΛ, :Ωm, :Ωr, :Ωk, :wEOSΛ)
 
 
 
@@ -204,7 +232,9 @@ Determine whether a `CosmologicalModel` has a closed geometry.
 @doc """
 	isCold(cosmology)
 
-Determine whether a `CosmologicalModel` is described by cold dark matter.
+Determine whether the underlying cosmology of a `CosmologicalModel` has a ΛCDM type (`FlatLCDM`, `OpenLCDM` or `ClosedLCDM`), whose dark energy is a cosmological constant.
+The test is on the type only: a wCDM cosmology with `(w0, wa) = (-1, 0)` is not cold.
+Despite the name, this does not refer to the dark matter, which is cold in all models.
 
 # Input
 - `cosmology` [`CosmologicalModel`]: the cosmological model
@@ -215,7 +245,9 @@ Determine whether a `CosmologicalModel` is described by cold dark matter.
 @doc """
 	isWarm(cosmology)
 
-Determine whether a `CosmologicalModel` is described by warm dark matter.
+Determine whether the underlying cosmology of a `CosmologicalModel` has a wCDM type (`FlatWCDM`, `OpenWCDM` or `ClosedWCDM`), whose dark energy follows the Chevallier-Polarski-Linder equation of state with free `w0` and `wa`.
+The test is on the type only: it is `false` for ΛCDM cosmologies, although their dark energy corresponds to `(w0, wa) = (-1, 0)`, and `true` for a wCDM cosmology with these values.
+Despite the name, this does not refer to warm dark matter.
 
 # Input
 - `cosmology` [`CosmologicalModel`]: the cosmological model
@@ -226,7 +258,6 @@ Determine whether a `CosmologicalModel` is described by warm dark matter.
 # ----------------------------------------------------------------------------------------------- #
 # 
 @inline Base.eltype(::CosmologicalModel{C, T}) where {C, T} = T
-@inline Base.eltype(cosmo::AbstractCosmology) = typeof(cosmo.h)
 
 Base.:(==)(cosmol1::CosmologicalModel, cosmol2::CosmologicalModel) = begin
 	return getfield(cosmol1, :cosmology) == getfield(cosmol2, :cosmology) && cosmol1.Ωb == cosmol2.Ωb && cosmol1.Nν == cosmol2.Nν && cosmol1.wEOSΛ == cosmol2.wEOSΛ
@@ -236,8 +267,8 @@ Base.convert(::Type{T}, cosmology::CosmologicalModel{C, U}) where {C, T <: Real,
 	return CosmologicalModel{typeof(convert(T, cosmology.cosmology)), T}(convert(T, cosmology.cosmology); Ωb = cosmology.Ωb, Nν = cosmology.Nν, Tcmb = cosmology.Tcmb)
 end
 
-Base.promote_rule(::Type{CosmologicalModel{C, T1, FF1, TF1}}, ::Type{CosmologicalModel{C, T2, FF2, TF2}}) where {C, T1, T2, FF1, TF1, FF2, TF2} = begin
-	return CosmologicalModel{C, promote_type(T1, T2)}
+Base.promote_rule(::Type{CosmologicalModel{C, T₁, I₁}}, ::Type{CosmologicalModel{C, T₂, I₂}}) where {C, T₁, T₂, I₁, I₂} = begin
+	return CosmologicalModel{C, promote_type(T₁, T₂)}
 end
 
 
