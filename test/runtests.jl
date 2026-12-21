@@ -4,6 +4,7 @@ using Cosmos
 import Cosmology
 
 
+include("interpolation.jl")
 include("redshift.jl")
 include("cosmologicalModel.jl")
 include("defaultCosmology.jl")

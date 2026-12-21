@@ -165,6 +165,8 @@ hubbleTime(cosmo::CosmologicalModel, z::Real) = hubbleTime(UnitSys, cosmo, z)
 	ageOfUniverse(U, cosmo, z)
 
 Computes the age of the universe for a given cosmology, at present time or at a given redshift.
+The present age is computed once, when the model is built (field `ageToday`), and the age at a redshift `z` is integrated by `Cosmology.age` at each call.
+The integral is computed in double precision (see `Cosmos._doublePrecision`), and so is the result (`Float64` for a `Float32` model); the stored present age is rounded to the element type of the model.
 
 # Input
 - `U` [`AbstractUnitSystem`]: the unit system of the result, `ɄnitSys` or `UnitSys` (default `UnitSys`)
@@ -175,8 +177,8 @@ Computes the age of the universe for a given cosmology, at present time or at a 
 - `Real`: the age in s, for `ɄnitSys`
 - `Time`: the age in Gyr, for `UnitSys`
 """
-ageOfUniverse(U::AbstractUnitSystem, cosmo::CosmologicalModel) = ageOfUniverse(U, cosmo, zero(eltype(cosmo)))
-ageOfUniverse(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real) = _toUnitSystem(U, Cosmology.age(cosmo.cosmology, z), u"s", u"Gyr")
+ageOfUniverse(U::AbstractUnitSystem, cosmo::CosmologicalModel) = _toUnitSystem(U, _doublePrecision(cosmo.ageToday) * u"Gyr", u"s", u"Gyr")
+ageOfUniverse(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real) = _toUnitSystem(U, Cosmology.age(cosmo.cosmology, _doublePrecision(z)), u"s", u"Gyr")
 ageOfUniverse(cosmo::CosmologicalModel) = ageOfUniverse(UnitSys, cosmo)
 ageOfUniverse(cosmo::CosmologicalModel, z::Real) = ageOfUniverse(UnitSys, cosmo, z)
 
@@ -199,7 +201,7 @@ Calculates the comoving volume at a given redshift.
 - `Real`: the volume in m³, for `ɄnitSys`
 - `Volume`: the volume in Gpc³, for `UnitSys`
 """
-comovingVolume(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real) = _toUnitSystem(U, Cosmology.comoving_volume(cosmo.cosmology, z), u"m^3", u"Gpc^3")
+comovingVolume(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real) = _toUnitSystem(U, Cosmology.comoving_volume(cosmo.cosmology, _doublePrecision(z)), u"m^3", u"Gpc^3")
 comovingVolume(cosmo::CosmologicalModel, z::Real) = comovingVolume(UnitSys, cosmo, z)
 
 
@@ -219,7 +221,7 @@ Calculates the comoving volume element at a given redshift.
 - `Real`: the volume element in m³, for `ɄnitSys`
 - `Volume`: the volume element in Gpc³, for `UnitSys`
 """
-comovingVolumeElement(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real) = _toUnitSystem(U, Cosmology.comoving_volume_element(cosmo.cosmology, z), u"m^3", u"Gpc^3")
+comovingVolumeElement(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real) = _toUnitSystem(U, Cosmology.comoving_volume_element(cosmo.cosmology, _doublePrecision(z)), u"m^3", u"Gpc^3")
 comovingVolumeElement(cosmo::CosmologicalModel, z::Real) = comovingVolumeElement(UnitSys, cosmo, z)
 
 

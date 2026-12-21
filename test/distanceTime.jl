@@ -313,4 +313,143 @@ end
 end
 
 
+###################################################################################################
+#                                       conversion methods                                        #
+###################################################################################################
+
+
+const _measuresAll = (DistanceComoving, DistanceTransverseComoving, DistanceAngularDiameter, DistanceLuminosity, DistanceLightTravel, TimeLookback, TimeConformal)
+const _modelsAll = (
+	CosmologyPlanck(),
+	CosmologicalModel(0.69, 0.29, 0.06),
+	CosmologicalModel(0.69, 0.29, -0.06),
+	CosmologicalModel(Cosmology.cosmology(h = 0.69, OmegaM = 0.29, w0 = -0.9, wa = 0.1)),
+)
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "Conversion methods: measures from redshifts" begin
+	ɄnitSys = Cosmos.ɄnitSys
+	for cosmo ∈ _modelsAll, M ∈ _measuresAll
+		# the tolerances are about twice the largest errors measured with the default samples (see `ConversionInterpolation`)
+		for z ∈ (1e-3, 0.03, 0.5, 1., 4., 100., 3000.)
+			x = M(cosmo, Redshift(z))
+			xU = M(ɄnitSys, cosmo, Redshift(z))
+			@test isapprox(M(cosmo, Redshift(z), ConversionInterpolation()).value, x.value; rtol = 1e-7)
+			@test isapprox(M(ɄnitSys, cosmo, Redshift(z), ConversionInterpolation()).value, xU.value; rtol = 1e-7)
+			@test M(cosmo, Redshift(z), ConversionQuadrature()).value === x.value
+		end
+
+		# a source and an observer, in either order; differences of interpolated values
+		for (z, z0) ∈ ((1., 0.5), (0.5, 1.), (300., 3.), (0.2, -0.1))
+			x = M(ɄnitSys, cosmo, Redshift(z), Redshift(z0)).value
+			@test isapprox(M(ɄnitSys, cosmo, Redshift(z), Redshift(z0), ConversionInterpolation()).value, x; rtol = 1e-6)
+		end
+		@test M(cosmo, ScaleFactor(0.5), ConversionInterpolation()).value == M(cosmo, Redshift(1.), ConversionInterpolation()).value
+	end
+
+	# the lookback time between two redshifts is a single integral, consistent with the difference of two lookback times
+	planck = first(_modelsAll)
+	for (z, z0) ∈ ((2., 0.5), (1., 0.9))
+		@test isapprox(TimeLookback(ɄnitSys, planck, Redshift(z), Redshift(z0)).value, TimeLookback(ɄnitSys, planck, Redshift(z)).value - TimeLookback(ɄnitSys, planck, Redshift(z0)).value; rtol = 1e-12)
+	end
+	@test TimeLookback(planck, Redshift(1.)).value == Cosmology.lookback_time(planck.cosmology, 1.)
+
+	# redshifts outside the tables
+	@test_throws DomainError DistanceComoving(planck, Redshift(2e4), ConversionInterpolation())
+	@test_throws DomainError DistanceComoving(planck, Redshift(1.), Redshift(2e4), ConversionInterpolation())
+	@test_throws DomainError TimeLookback(planck, Redshift(-0.95), ConversionInterpolation())
+	@test DistanceComoving(planck, Redshift(2e4)).value > DistanceComoving(planck, Redshift(1e4)).value
+end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "Conversion methods: redshifts from measures" begin
+	ɄnitSys = Cosmos.ɄnitSys
+	for cosmo ∈ _modelsAll, M ∈ _measuresAll
+		# below the maximum of the angular-diameter distance (z ≈ 1.6), where the inverse is well conditioned
+		redshifts = M === DistanceAngularDiameter ? (1e-3, 0.1, 0.5, 1.) : (1e-3, 0.03, 0.5, 1., 4., 100., 3000., 9000.)
+		for z ∈ redshifts, U ∈ (Cosmos.UnitSys, ɄnitSys)
+			x = M(U, cosmo, Redshift(z))
+			# measured errors: ≤ 2.2e-6 (luminosity distance, lookback time) and ≤ 1e-6 (angular-diameter distance, z ≤ 1)
+			@test isapprox(Redshift(x).value, z; rtol = 5e-6)
+			@test Redshift(x, ConversionInterpolation()).value === Redshift(x).value
+			# Newton's method converges to the integrals; measured errors ≤ 5e-10 (lookback time at z ≈ 9000)
+			@test isapprox(Redshift(x, ConversionQuadrature()).value, z; rtol = 1e-9)
+			@test isapprox(ScaleFactor(x, ConversionQuadrature()).value, 1 / (1 + z); rtol = 1e-9)
+		end
+	end
+
+	planck = first(_modelsAll)
+
+	# the luminosity distance is inverted from its minimum (z ≈ -0.51 for Planck) upwards
+	for z ∈ (-0.1, -0.3)
+		dL = DistanceLuminosity(planck, Redshift(z))
+		@test dL.value < zero(dL.value)
+		@test isapprox(Redshift(dL).value, z; rtol = 2e-6)
+		@test isapprox(Redshift(dL, ConversionQuadrature()).value, z; rtol = 1e-12)
+	end
+
+	# close to the maximum of the angular-diameter distance, the inverse is ill-conditioned, and Newton's method is much more accurate
+	dA = DistanceAngularDiameter(ɄnitSys, planck, Redshift(1.55))
+	@test isapprox(Redshift(dA).value, 1.55; rtol = 1e-2)
+	@test isapprox(Redshift(dA, ConversionQuadrature()).value, 1.55; rtol = 1e-9)
+
+	# beyond the maximum, Newton's method stays on the branch below it
+	dA = DistanceAngularDiameter(ɄnitSys, planck, Redshift(3.))
+	zLow = Redshift(dA, ConversionQuadrature()).value
+	@test zLow < 1.6
+	@test isapprox(DistanceAngularDiameter(ɄnitSys, planck, Redshift(zLow)).value, dA.value; rtol = 1e-12)
+	@test isapprox(Redshift(dA).value, zLow; rtol = 1e-5)
+
+	# conversions between measures with a method
+	d = DistanceComoving(planck, Redshift(1.))
+	@test isapprox(DistanceLuminosity(d, ConversionQuadrature()).value, DistanceLuminosity(planck, Redshift(1.)).value; rtol = 1e-12)
+	@test isapprox(DistanceLuminosity(d, ConversionInterpolation()).value, DistanceLuminosity(planck, Redshift(1.)).value; rtol = 1e-6)
+	@test DistanceLuminosity{Float32}(d, ConversionQuadrature()) isa DistanceLuminosity{Float32}
+	@test isapprox(TimeConformal(TimeLookback(planck, Redshift(2.)), ConversionQuadrature()).value, TimeConformal(planck, Redshift(2.)).value; rtol = 1e-12)
+
+	# Float32 models, where the inverse is well conditioned
+	planck32 = CosmologyPlanck(; T = Float32)
+	for M ∈ _measuresAll, z ∈ (0.1f0, 1f0, 10f0)
+		(M === DistanceAngularDiameter && z > 1) && continue
+		x = M(planck32, Redshift(z))
+		@test Redshift(x) isa Redshift{Float32}
+		@test Redshift(x, ConversionQuadrature()) isa Redshift{Float32}
+		@test isapprox(Redshift(x).value, z; rtol = 1e-5)
+		@test isapprox(Redshift(x, ConversionQuadrature()).value, z; rtol = 1e-5)
+	end
+end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "Conversion methods: type stability and allocations" begin
+	ɄnitSys = Cosmos.ɄnitSys
+	planck = CosmologyPlanck()
+	planck32 = CosmologyPlanck(; T = Float32)
+	z = Redshift(1.)
+	for M ∈ _measuresAll
+		@test (@inferred M(planck, z, ConversionInterpolation())) isa M{Float64}
+		@test (@inferred M(ɄnitSys, planck, z, Redshift(0.5), ConversionInterpolation())) isa M{Float64}
+		@test (@inferred M(planck32, Redshift(1f0), ConversionInterpolation())) isa M{Float32}
+		x = M(ɄnitSys, planck, Redshift(0.5))
+		@test (@inferred Redshift(x, ConversionQuadrature())) isa Redshift{Float64}
+		@test (@inferred Redshift(M(planck32, Redshift(1f0)), ConversionQuadrature())) isa Redshift{Float32}
+	end
+
+	forward(::Type{M}, cosmo, z) where {M} = @allocated M(Cosmos.ɄnitSys, cosmo, z, ConversionInterpolation())
+	inverse(x) = @allocated Redshift(x, ConversionInterpolation())
+	for M ∈ _measuresAll
+		forward(M, planck, z)
+		@test forward(M, planck, z) == 0
+		x = M(ɄnitSys, planck, z)
+		inverse(x)
+		@test inverse(x) == 0
+	end
+end
+
+
 # ----------------------------------------------------------------------------------------------- #

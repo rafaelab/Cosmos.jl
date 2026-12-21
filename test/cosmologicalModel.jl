@@ -27,8 +27,8 @@ end
 	getEquationOfState(model) = model.wEOSΛ
 	getCurvature(model) = model.Ωk
 
-	@test fieldnames(typeof(planck)) == (:cosmology, :Ωb, :Tcmb, :Nν, :toRedshift)
-	@test Set(propertynames(planck)) == Set((:cosmology, :Ωb, :Tcmb, :Nν, :toRedshift, :h, :ΩΛ, :Ωm, :Ωr, :Ωk, :wEOSΛ))
+	@test fieldnames(typeof(planck)) == (:cosmology, :Ωb, :Tcmb, :Nν, :ageToday, :fromRedshift, :toRedshift)
+	@test Set(propertynames(planck)) == Set((:cosmology, :Ωb, :Tcmb, :Nν, :ageToday, :fromRedshift, :toRedshift, :h, :ΩΛ, :Ωm, :Ωr, :Ωk, :wEOSΛ))
 	for model ∈ (planck, openModel, wcdm), name ∈ propertynames(model)
 		@test ! isnothing(getproperty(model, name))
 	end
@@ -37,6 +37,39 @@ end
 	@test (@inferred getEquationOfState(wcdm)) === (-0.9, 0.1)
 	@test (@inferred getCurvature(planck)) === 0.
 	@test (@inferred getCurvature(openModel)) == 0.06
+end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "Mutable model with constant fields" begin
+	planck = CosmologyPlanck()
+	@test ismutable(planck)
+	for name ∈ fieldnames(typeof(planck))
+		@test isconst(typeof(planck), name)
+	end
+	@test_throws ErrorException planck.Ωb = 0.05
+
+	# a measure holds a reference to the model, not a copy of its tables
+	d = DistanceComoving(planck, Redshift(1.))
+	@test sizeof(d) == 2 * sizeof(Ptr{Nothing})
+	@test getfield(d, :cosmology) === planck
+end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "Age of the Universe stored in the model" begin
+	for model ∈ (CosmologyPlanck(), CosmologicalModel(0.69, 0.29, 0.06), CosmologicalModel(0.7, 0.3, -0.05), CosmologyPlanck(; T = Float32))
+		T = eltype(model)
+		@test model.ageToday isa T
+		# Float64 integration in both cases
+		@test isapprox(model.ageToday, ustrip(u"Gyr", Cosmology.age(model.cosmology, 0.)); rtol = 4 * eps(T))
+		# the present age has the same type as the age at a redshift, in double precision
+		@test ageOfUniverse(model) isa typeof(ageOfUniverse(model, zero(T)))
+		@test isapprox(ageOfUniverse(model), ageOfUniverse(model, zero(T)); rtol = 4 * eps(T))
+		@test ageOfUniverse(Cosmos.ɄnitSys, model) isa promote_type(T, Float64)
+	end
 end
 
 
@@ -103,6 +136,21 @@ end
 	zSamples = collect(range(0., 5.; length = 50))
 	custom = CosmologicalModel(Cosmology.cosmology(); z = zSamples)
 	@test CosmologicalModel{Float32}(custom).toRedshift.redshiftSamples == Float32.(zSamples)
+
+	# narrowing converts the tables, widening rebuilds them from the samples
+	@test planckF32.ageToday == Float32(planckF64.ageToday)
+	@test planckF32.fromRedshift.comoving.knots == Float32.(planckF64.fromRedshift.comoving.knots)
+	# lookback times near the age of the Universe coincide in Float32, and are merged
+	@test planckF32.toRedshift.lookback.interp.knots == unique(Float32.(planckF64.toRedshift.lookback.interp.knots))
+	@test length(planckF32.toRedshift.lookback.interp.knots) < length(planckF64.toRedshift.lookback.interp.knots)
+	widened = CosmologicalModel{Float64}(planckF32)
+	@test widened.toRedshift.redshiftSamples == Float64.(planckF32.toRedshift.redshiftSamples)
+	@test isapprox(widened.ageToday, planckF64.ageToday; rtol = 1e-6)
+	for table ∈ (planckF32.toRedshift.comoving, planckF32.toRedshift.lookback)
+		@test issorted(table.interp.knots; lt = ≤)
+		@test issorted(table.interp.values; lt = ≤)
+		@test all(isfinite, table.interp.slopes)
+	end
 
 	# convert(T, model) would not return a T
 	@test_throws MethodError convert(Float32, planckF64)

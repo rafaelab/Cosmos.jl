@@ -24,25 +24,27 @@ The distance is either a plain number, in metres (S.I.), or a `Unitful` quantity
 A measure built from a distance keeps its unit system, and one built from redshifts or scale factors uses the unit system `U`, `ɄnitSys` or `UnitSys` (default `UnitSys`).
 `getUnitSystem(d)` returns the unit system of a measure `d`.
 
-`DistanceType(cosmology, z, z0)` is the distance of a source at redshift `z` for an observer at redshift `z0`, computed with `Cosmology.jl` at each call (see the functions `_redshiftTo…Distance`).
+`DistanceType(cosmology, z, z0)` is the distance of a source at redshift `z` for an observer at redshift `z0`, integrated with `Cosmology.jl` at each call (see the functions `_redshiftTo…Distance`).
+With the last argument `ConversionInterpolation()`, it is instead interpolated in the tables of the model, which is faster and less accurate (see [`Cosmos.AbstractConversionMethod`](@ref)).
 It is positive for `z > z0` and negative for `z < z0`.
 `DistanceType(cosmology, z)` is `DistanceType(cosmology, z, Redshift(0))`, the distance of a source at `z` for a present-day observer.
 For an observer at `z0 ≠ 0`, the luminosity distance is `(1 + z) d_M / (1 + z0)²`, with `d_M` the transverse comoving distance between `z0` and `z` (see `_redshiftToLuminosityDistance`).
 
-Redshifts are obtained from the tabulated inverse conversions of the model, assuming that the distance is measured by a present-day observer (`z0 = 0`).
-Conversions between measures go through the redshift: `convert(DistanceType₂, d)`, `DistanceType₂(d)` and `d |> DistanceType₂` are `DistanceType₂(getUnitSystem(d), d.cosmology, Redshift(d))`.
+Redshifts are obtained from the tabulated inverse conversions of the model, assuming that the distance is measured by a present-day observer (`z0 = 0`); with the last argument `ConversionQuadrature()`, the interpolated redshift is refined with Newton's method.
+The light-travel distance is inverted through the table of the lookback time, `t_L = d / c`.
+Conversions between measures go through the redshift: `convert(DistanceType₂, d)`, `DistanceType₂(d)` and `d |> DistanceType₂` are `DistanceType₂(getUnitSystem(d), d.cosmology, Redshift(d))`, and `DistanceType₂(d, method)` uses `method` for both steps.
 
 # Constructors
 	DistanceType(cosmology, d)
 	DistanceType{T}(cosmology, d)
-	DistanceType(U, cosmology, z, z0)
-	DistanceType(U, cosmology, z)
-	DistanceType(U, cosmology, a, a0)
-	DistanceType(U, cosmology, a)
-	DistanceType(cosmology, z, z0)
-	DistanceType(cosmology, z)
-	DistanceType(cosmology, a, a0)
-	DistanceType(cosmology, a)
+	DistanceType(U, cosmology, z, z0, method)
+	DistanceType(U, cosmology, z, method)
+	DistanceType(U, cosmology, a, a0, method)
+	DistanceType(U, cosmology, a, method)
+	DistanceType(cosmology, z, z0, method)
+	DistanceType(cosmology, z, method)
+	DistanceType(cosmology, a, a0, method)
+	DistanceType(cosmology, a, method)
 	convert(DistanceType, z, cosmology)
 	convert(DistanceType{T}, z, cosmology)
 	convert(DistanceType, a, cosmology)
@@ -53,20 +55,21 @@ Conversions between measures go through the redshift: `convert(DistanceType₂, 
 - `z` [`Redshift`]: the redshift of the source
 - `z0` [`Redshift`]: the redshift of the observer
 - `a`, `a0` [`ScaleFactor`]: the scale factors of the source and of the observer, converted to redshifts
+- `method` [`AbstractConversionMethod`]: [`ConversionQuadrature`](@ref) or [`ConversionInterpolation`](@ref) (default `ConversionQuadrature()`)
 - `T` [`Type{<: Real}`]: the element type; `DistanceType{T}(cosmology, d)` requires `T == eltype(cosmology)`, while `convert(DistanceType{T}, …)` converts the model to `T`
 
-Conversions of a distance `d`:
+Conversions of a distance `d`, where `method` is optional (default `ConversionInterpolation()` for the redshift):
 
-	Redshift(d)
-	Redshift{T}(d)
-	ScaleFactor(d)
-	ScaleFactor{T}(d)
+	Redshift(d, method)
+	Redshift{T}(d, method)
+	ScaleFactor(d, method)
+	ScaleFactor{T}(d, method)
 	convert(Redshift, d)
 	convert(Redshift{T}, d)
 	convert(ScaleFactor, d)
 	convert(ScaleFactor{T}, d)
-	DistanceType₂(d)
-	DistanceType₂{T}(d)
+	DistanceType₂(d, method)
+	DistanceType₂{T}(d, method)
 	convert(DistanceType₂, d)
 	convert(DistanceType₂{T}, d)
 	DistanceType{T}(d)
@@ -77,7 +80,7 @@ Conversions of a distance `d`:
 Distances of the same type and unit system with different element types promote to the wider element type: `promote(d32, d64)` converts `d32` and its model to `Float64`.
 
 # Exceptions
-- `DomainError` from the conversions to redshift if the distance lies outside the tabulated range of the model
+- `DomainError` from the conversions to redshift if the distance lies outside the tabulated range of the model, and from `ConversionInterpolation` if `z` or `z0` does
 - `ArgumentError` from `convert(S, d)` if the unit system of `d` differs from that required by the type `S`
 
 # Example
@@ -85,7 +88,9 @@ Distances of the same type and unit system with different element types promote 
 cosmo = CosmologyPlanck()
 d = DistanceComoving(cosmo, Redshift(1.)) # d = 3371.5 Mpc
 Redshift(d) # z ≈ 1
+Redshift(d, ConversionQuadrature()) # z = 1, to the accuracy of the integral
 d |> DistanceAngularDiameter # d ≈ 1685.8 Mpc
+DistanceComoving(cosmo, Redshift(1.), ConversionInterpolation()) # d ≈ 3371.5 Mpc, interpolated
 DistanceComoving(Cosmos.ɄnitSys, cosmo, Redshift(1.)) # d ≈ 1.04e26, in metres
 DistanceLuminosity(cosmo, Redshift(1.), Redshift(0.5)) # source at z = 1, observer at z = 0.5
 ```
@@ -104,24 +109,26 @@ The time is either a plain number, in seconds (S.I.), or a `Unitful` quantity, s
 A measure built from a time keeps its unit system, and one built from redshifts or scale factors uses the unit system `U`, `ɄnitSys` or `UnitSys` (default `UnitSys`).
 `getUnitSystem(t)` returns the unit system of a measure `t`.
 
-`TimeType(cosmology, z, z0)` is the time between a source at redshift `z` and an observer at redshift `z0`, computed with `Cosmology.jl` at each call (see `_redshiftToLookbackTime` and `_redshiftToConformalTime`).
+`TimeType(cosmology, z, z0)` is the time between a source at redshift `z` and an observer at redshift `z0`, integrated with `Cosmology.jl` at each call (see `_redshiftToLookbackTime` and `_redshiftToConformalTime`).
+With the last argument `ConversionInterpolation()`, it is instead interpolated in the tables of the model, which is faster and less accurate (see [`Cosmos.AbstractConversionMethod`](@ref)).
 It is positive for `z > z0` and negative for `z < z0`.
 `TimeType(cosmology, z)` is `TimeType(cosmology, z, Redshift(0))`, the time between a source at `z` and a present-day observer.
 
-Redshifts are obtained from the tabulated inverse conversions of the model, assuming that the time is measured by a present-day observer (`z0 = 0`).
-Conversions between measures go through the redshift: `convert(TimeType₂, t)`, `TimeType₂(t)` and `t |> TimeType₂` are `TimeType₂(getUnitSystem(t), t.cosmology, Redshift(t))`.
+Redshifts are obtained from the tabulated inverse conversions of the model, assuming that the time is measured by a present-day observer (`z0 = 0`); with the last argument `ConversionQuadrature()`, the interpolated redshift is refined with Newton's method.
+The conformal time is inverted through the table of the comoving distance, `d_C = c η`.
+Conversions between measures go through the redshift: `convert(TimeType₂, t)`, `TimeType₂(t)` and `t |> TimeType₂` are `TimeType₂(getUnitSystem(t), t.cosmology, Redshift(t))`, and `TimeType₂(t, method)` uses `method` for both steps.
 
 # Constructors
 	TimeType(cosmology, t)
 	TimeType{T}(cosmology, t)
-	TimeType(U, cosmology, z, z0)
-	TimeType(U, cosmology, z)
-	TimeType(U, cosmology, a, a0)
-	TimeType(U, cosmology, a)
-	TimeType(cosmology, z, z0)
-	TimeType(cosmology, z)
-	TimeType(cosmology, a, a0)
-	TimeType(cosmology, a)
+	TimeType(U, cosmology, z, z0, method)
+	TimeType(U, cosmology, z, method)
+	TimeType(U, cosmology, a, a0, method)
+	TimeType(U, cosmology, a, method)
+	TimeType(cosmology, z, z0, method)
+	TimeType(cosmology, z, method)
+	TimeType(cosmology, a, a0, method)
+	TimeType(cosmology, a, method)
 	convert(TimeType, z, cosmology)
 	convert(TimeType{T}, z, cosmology)
 	convert(TimeType, a, cosmology)
@@ -132,20 +139,21 @@ Conversions between measures go through the redshift: `convert(TimeType₂, t)`,
 - `z` [`Redshift`]: the redshift of the source
 - `z0` [`Redshift`]: the redshift of the observer
 - `a`, `a0` [`ScaleFactor`]: the scale factors of the source and of the observer, converted to redshifts
+- `method` [`AbstractConversionMethod`]: [`ConversionQuadrature`](@ref) or [`ConversionInterpolation`](@ref) (default `ConversionQuadrature()`)
 - `T` [`Type{<: Real}`]: the element type; `TimeType{T}(cosmology, t)` requires `T == eltype(cosmology)`, while `convert(TimeType{T}, …)` converts the model to `T`
 
-Conversions of a time `t`:
+Conversions of a time `t`, where `method` is optional (default `ConversionInterpolation()` for the redshift):
 
-	Redshift(t)
-	Redshift{T}(t)
-	ScaleFactor(t)
-	ScaleFactor{T}(t)
+	Redshift(t, method)
+	Redshift{T}(t, method)
+	ScaleFactor(t, method)
+	ScaleFactor{T}(t, method)
 	convert(Redshift, t)
 	convert(Redshift{T}, t)
 	convert(ScaleFactor, t)
 	convert(ScaleFactor{T}, t)
-	TimeType₂(t)
-	TimeType₂{T}(t)
+	TimeType₂(t, method)
+	TimeType₂{T}(t, method)
 	convert(TimeType₂, t)
 	convert(TimeType₂{T}, t)
 	TimeType{T}(t)
@@ -156,7 +164,7 @@ Conversions of a time `t`:
 Times of the same type and unit system with different element types promote to the wider element type: `promote(t32, t64)` converts `t32` and its model to `Float64`.
 
 # Exceptions
-- `DomainError` from the conversions to redshift if the time lies outside the tabulated range of the model
+- `DomainError` from the conversions to redshift if the time lies outside the tabulated range of the model, and from `ConversionInterpolation` if `z` or `z0` does
 - `ArgumentError` from `convert(S, t)` if the unit system of `t` differs from that required by the type `S`
 
 # Example
@@ -186,7 +194,7 @@ Each family has the entries:
 - `storageUnit` [`Unitful.FreeUnits`]: the unit of a stored `Unitful` value (Mpc or yr)
 - `unitSI` [`Unitful.FreeUnits`]: the S.I. unit of a stored plain number (m or s)
 - `kind` [`String`]: `"distance"` or `"time"`, used in the docstrings
-- `members` [`Tuple`]: one named tuple `(name, forward, table, description)` per measure, with the name of the type, its forward conversion (one of the functions `_redshiftTo…`), the field of `ConversionsToRedshift` holding its inverse, and the description inserted into its docstring
+- `members` [`Tuple`]: one named tuple `(name, forward, table, toTable, description)` per measure, with the name of the type, its forward conversion (one of the functions `_redshiftTo…`), the field of `ConversionsToRedshift` used by its inverse, the function that converts its value into the measure of that table (`identity`, or `_lightTravelToLookback` and `_conformalToComoving`), and the description inserted into its docstring
 """
 const _measureFamilies = (
 	(
@@ -197,10 +205,10 @@ const _measureFamilies = (
 		unitSI = u"m",
 		kind = "distance",
 		members = (
-			(name = :DistanceLightTravel, forward = :_redshiftToLightTravelDistance, table = :lightTravel, description = """
+			(name = :DistanceLightTravel, forward = :_redshiftToLightTravelDistance, table = :lookback, toTable = :_lightTravelToLookback, description = """
 				The light-travel distance corresponds to the time light from a given object would take to reach an observer.
 				"""),
-			(name = :DistanceComoving, forward = :_redshiftToComovingDistance, table = :comoving, description = """
+			(name = :DistanceComoving, forward = :_redshiftToComovingDistance, table = :comoving, toTable = :identity, description = """
 				The comoving distance is the distance between any two points in the reference frame of the Hubble flow.
 				It is defined as:
 
@@ -208,16 +216,16 @@ const _measureFamilies = (
 
 				between any two points z1 and z2.
 				"""),
-			(name = :DistanceLuminosity, forward = :_redshiftToLuminosityDistance, table = :luminosity, description = """
+			(name = :DistanceLuminosity, forward = :_redshiftToLuminosityDistance, table = :luminosity, toTable = :identity, description = """
 				The luminosity distance is related to the flux (Φ) and the bolometric luminosity (L) as: d_L = sqrt(L / 4πΦ).
 				"""),
-			(name = :DistanceAngularDiameter, forward = :_redshiftToAngularDiameterDistance, table = :angularDiameter, description = """
+			(name = :DistanceAngularDiameter, forward = :_redshiftToAngularDiameterDistance, table = :angularDiameter, toTable = :identity, description = """
 				The angular diameter distance is the ratio of an object's transverse length to its angular size.
 				It relates to the transverse comoving distance in the following way:
 
 					d_a = d_m / (1 + z)
 				"""),
-			(name = :DistanceTransverseComoving, forward = :_redshiftToTransverseComovingDistance, table = :transverseComoving, description = """
+			(name = :DistanceTransverseComoving, forward = :_redshiftToTransverseComovingDistance, table = :transverseComoving, toTable = :identity, description = """
 				For two objects at the same redshift separated by a given angle, the transverse comoving distance depends on the curvature:
 
 					d_m = d_c	if  Ωk=0
@@ -234,14 +242,14 @@ const _measureFamilies = (
 		unitSI = u"s",
 		kind = "time",
 		members = (
-			(name = :TimeLookback, forward = :_redshiftToLookbackTime, table = :lookback, description = """
+			(name = :TimeLookback, forward = :_redshiftToLookbackTime, table = :lookback, toTable = :identity, description = """
 				The lookback time corresponds to the time difference between the universe's age at two redshifts.
 
 					t_l = t_H ∫ dz / E(z) / (1 + z)
 
 				between any two points z1 and z2.
 				"""),
-			(name = :TimeConformal, forward = :_redshiftToConformalTime, table = :conformal, description = """
+			(name = :TimeConformal, forward = :_redshiftToConformalTime, table = :comoving, toTable = :_conformalToComoving, description = """
 				The conformal time is the time in the frame of the Hubble flow.
 				It is defined as:
 
@@ -269,7 +277,7 @@ It serves the inner constructors of the measure types.
 for family ∈ _measureFamilies
 	(; abstractType, quantityType, dimensionType, storageUnit, unitSI, kind, members) = family
 
-	for (; name, forward, table, description) ∈ members
+	for (; name, forward, table, toTable, description) ∈ members
 		doc = """
 			$(name){T, M, V}
 
@@ -305,30 +313,30 @@ for family ∈ _measureFamilies
 			@doc $(doc) $(name)
 
 			$(name)(cosmology::CosmologicalModel{T}, x::Union{Real, $(dimensionType)}) where {T} = $(name){T}(cosmology, x)
-			$(name)(U::AbstractUnitSystem, cosmology::CosmologicalModel{T}, z::Redshift, z0::Redshift) where {T} = $(name){T}(cosmology, T($(forward)(U, cosmology.cosmology, z.value, z0.value)))
-			$(name)(U::AbstractUnitSystem, cosmology::CosmologicalModel{T}, z::Redshift) where {T} = $(name)(U, cosmology, z, Redshift(zero(T)))
-			$(name)(U::AbstractUnitSystem, cosmology::CosmologicalModel, a::ScaleFactor, a0::ScaleFactor) = $(name)(U, cosmology, Redshift(a), Redshift(a0))
-			$(name)(U::AbstractUnitSystem, cosmology::CosmologicalModel, a::ScaleFactor) = $(name)(U, cosmology, Redshift(a))
-			$(name)(cosmology::CosmologicalModel, z::Redshift, z0::Redshift) = $(name)(UnitSys, cosmology, z, z0)
-			$(name)(cosmology::CosmologicalModel, z::Redshift) = $(name)(UnitSys, cosmology, z)
-			$(name)(cosmology::CosmologicalModel, a::ScaleFactor, a0::ScaleFactor) = $(name)(UnitSys, cosmology, a, a0)
-			$(name)(cosmology::CosmologicalModel, a::ScaleFactor) = $(name)(UnitSys, cosmology, a)
+			$(name)(U::AbstractUnitSystem, cosmology::CosmologicalModel{T}, z::Redshift, z0::Redshift, method::AbstractConversionMethod = ConversionQuadrature()) where {T} = $(name){T}(cosmology, T(_forwardConversion(method, $(forward), U, cosmology, z.value, z0.value)))
+			$(name)(U::AbstractUnitSystem, cosmology::CosmologicalModel{T}, z::Redshift, method::AbstractConversionMethod = ConversionQuadrature()) where {T} = $(name)(U, cosmology, z, Redshift(zero(T)), method)
+			$(name)(U::AbstractUnitSystem, cosmology::CosmologicalModel, a::ScaleFactor, a0::ScaleFactor, method::AbstractConversionMethod = ConversionQuadrature()) = $(name)(U, cosmology, Redshift(a), Redshift(a0), method)
+			$(name)(U::AbstractUnitSystem, cosmology::CosmologicalModel, a::ScaleFactor, method::AbstractConversionMethod = ConversionQuadrature()) = $(name)(U, cosmology, Redshift(a), method)
+			$(name)(cosmology::CosmologicalModel, z::Redshift, z0::Redshift, method::AbstractConversionMethod = ConversionQuadrature()) = $(name)(UnitSys, cosmology, z, z0, method)
+			$(name)(cosmology::CosmologicalModel, z::Redshift, method::AbstractConversionMethod = ConversionQuadrature()) = $(name)(UnitSys, cosmology, z, method)
+			$(name)(cosmology::CosmologicalModel, a::ScaleFactor, a0::ScaleFactor, method::AbstractConversionMethod = ConversionQuadrature()) = $(name)(UnitSys, cosmology, a, a0, method)
+			$(name)(cosmology::CosmologicalModel, a::ScaleFactor, method::AbstractConversionMethod = ConversionQuadrature()) = $(name)(UnitSys, cosmology, a, method)
 			$(name)(x::Union{Real, $(dimensionType)}) = $(name)(defaultCosmology(), x)
-			$(name)(U::AbstractUnitSystem, z::Redshift, z0::Redshift) = $(name)(U, defaultCosmology(), z, z0)
-			$(name)(U::AbstractUnitSystem, z::Redshift) = $(name)(U, defaultCosmology(), z)
-			$(name)(U::AbstractUnitSystem, a::ScaleFactor, a0::ScaleFactor) = $(name)(U, defaultCosmology(), a, a0)
-			$(name)(U::AbstractUnitSystem, a::ScaleFactor) = $(name)(U, defaultCosmology(), a)
-			$(name)(z::Redshift, z0::Redshift) = $(name)(defaultCosmology(), z, z0)
-			$(name)(z::Redshift) = $(name)(defaultCosmology(), z)
-			$(name)(a::ScaleFactor, a0::ScaleFactor) = $(name)(defaultCosmology(), a, a0)
-			$(name)(a::ScaleFactor) = $(name)(defaultCosmology(), a)
+			$(name)(U::AbstractUnitSystem, z::Redshift, z0::Redshift, method::AbstractConversionMethod = ConversionQuadrature()) = $(name)(U, defaultCosmology(), z, z0, method)
+			$(name)(U::AbstractUnitSystem, z::Redshift, method::AbstractConversionMethod = ConversionQuadrature()) = $(name)(U, defaultCosmology(), z, method)
+			$(name)(U::AbstractUnitSystem, a::ScaleFactor, a0::ScaleFactor, method::AbstractConversionMethod = ConversionQuadrature()) = $(name)(U, defaultCosmology(), a, a0, method)
+			$(name)(U::AbstractUnitSystem, a::ScaleFactor, method::AbstractConversionMethod = ConversionQuadrature()) = $(name)(U, defaultCosmology(), a, method)
+			$(name)(z::Redshift, z0::Redshift, method::AbstractConversionMethod = ConversionQuadrature()) = $(name)(defaultCosmology(), z, z0, method)
+			$(name)(z::Redshift, method::AbstractConversionMethod = ConversionQuadrature()) = $(name)(defaultCosmology(), z, method)
+			$(name)(a::ScaleFactor, a0::ScaleFactor, method::AbstractConversionMethod = ConversionQuadrature()) = $(name)(defaultCosmology(), a, a0, method)
+			$(name)(a::ScaleFactor, method::AbstractConversionMethod = ConversionQuadrature()) = $(name)(defaultCosmology(), a, method)
 
 			Base.eltype(::$(name){T}) where {T} = T
 
-			Redshift{Z}(x::$(name)) where {Z} = Redshift{Z}(getfield(x.cosmology.toRedshift, $(QuoteNode(table)))(x.value))
-			Redshift(x::$(name)) = Redshift{eltype(x)}(x)
-			ScaleFactor{A}(x::$(name)) where {A} = Redshift{A}(x) |> ScaleFactor
-			ScaleFactor(x::$(name)) = Redshift{eltype(x)}(x) |> ScaleFactor
+			Redshift{Z}(x::$(name), method::AbstractConversionMethod = ConversionInterpolation()) where {Z} = Redshift{Z}(inverseRedshift(method, getfield(x.cosmology, :cosmology), x.cosmology.toRedshift.$(table), Val($(QuoteNode(table))), $(toTable)(x.value)))
+			Redshift(x::$(name), method::AbstractConversionMethod = ConversionInterpolation()) = Redshift{eltype(x)}(x, method)
+			ScaleFactor{A}(x::$(name), method::AbstractConversionMethod = ConversionInterpolation()) where {A} = Redshift{A}(x, method) |> ScaleFactor
+			ScaleFactor(x::$(name), method::AbstractConversionMethod = ConversionInterpolation()) = Redshift{eltype(x)}(x, method) |> ScaleFactor
 
 			Base.convert(::Type{Redshift{Z}}, x::$(name)) where {Z} = x |> Redshift{Z}
 			Base.convert(::Type{Redshift}, x::$(name)) = x |> Redshift
@@ -360,11 +368,24 @@ for family ∈ _measureFamilies
 		name === name₀ && continue
 		@eval begin
 			$(name){T}(x::$(name₀)) where {T} = $(name)(getUnitSystem(x), CosmologicalModel{T}(x.cosmology), Redshift{T}(x))
+			$(name){T}(x::$(name₀), method::AbstractConversionMethod) where {T} = $(name)(getUnitSystem(x), CosmologicalModel{T}(x.cosmology), Redshift{T}(x, method), method)
 			$(name)(x::$(name₀)) = $(name)(getUnitSystem(x), x.cosmology, Redshift(x))
+			$(name)(x::$(name₀), method::AbstractConversionMethod) = $(name)(getUnitSystem(x), x.cosmology, Redshift(x, method), method)
 			Base.convert(::Type{$(name)}, x::$(name₀)) = $(name)(x)
 		end
 	end
 end
+
+
+@doc """
+	_forwardConversion(method, forward, U, cosmology, z, z0)
+
+Value of the forward conversion `forward` (one of the functions `_redshiftTo…`) of a measure, in the unit system `U`, for a source at `z` and an observer at `z0`.
+With [`ConversionQuadrature`](@ref), it integrates with the `Cosmology.jl` object of the model, and with [`ConversionInterpolation`](@ref), it interpolates the tables of the model (field `fromRedshift`).
+It serves the constructors of the measure types.
+"""
+@inline _forwardConversion(::ConversionQuadrature, forward::F, U::AbstractUnitSystem, cosmology::CosmologicalModel, z::Real, z0::Real) where {F} = forward(U, getfield(cosmology, :cosmology), z, z0)
+@inline _forwardConversion(::ConversionInterpolation, forward::F, U::AbstractUnitSystem, cosmology::CosmologicalModel, z::Real, z0::Real) where {F} = forward(U, getfield(cosmology, :cosmology), cosmology.fromRedshift, z, z0)
 
 
 # ----------------------------------------------------------------------------------------------- #

@@ -82,3 +82,16 @@ For `ɄnitSys`, `x` is converted to the S.I. unit `unitSI` and stripped.
 
 
 # ----------------------------------------------------------------------------------------------- #
+#
+@doc """
+	_doublePrecision(z)
+
+Redshift `z` converted to at least double precision (`Float64`, or a wider type such as `BigFloat`), to be passed to the integrals of `Cosmology.jl`.
+`Cosmology.jl` integrates in the precision of the integration limits, with the relative tolerance `√eps` of that precision, so the integrals of a `Float32` model would be accurate only to about 10⁻⁵.
+With double-precision limits, they are accurate to the rounding of the result to the element type of the model; the parameters of the cosmology are unchanged.
+For `Float64` and wider types, `z` is returned unchanged.
+"""
+@inline _doublePrecision(z::Real) = convert(promote_type(typeof(z), Float64), z)
+
+
+# ----------------------------------------------------------------------------------------------- #

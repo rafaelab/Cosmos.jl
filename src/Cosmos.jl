@@ -1,6 +1,6 @@
 module Cosmos
 
-using Interpolations
+using PrecompileTools
 using Printf
 using Reexport
 using UnitToggler
@@ -35,6 +35,7 @@ include("common.jl")
 include("cosmologyExtensions.jl")
 include("redshift.jl")
 include("interpolation.jl")
+include("conversionMethods.jl")
 include("redshiftConversions.jl")
 include("cosmologicalModel.jl")
 include("defaultCosmology.jl")
@@ -44,6 +45,8 @@ include("distanceTime.jl")
 include("io.jl")
 
 setDefaultCosmology(CosmologyPlanck())
+
+include("precompile.jl")
 
 
 end # module

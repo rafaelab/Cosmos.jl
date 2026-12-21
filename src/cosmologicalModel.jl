@@ -21,14 +21,16 @@ export
 
 General struct to hold a `Cosmology.jl` object of type `AbstractCosmology`.
 It exposes the relevant cosmological parameters and adds new ones.
-It also stores the tabulated inverse conversions (distance or time to redshift) used by `Redshift` and `ScaleFactor`; the forward conversions are computed directly from `cosmology` by the distance and time measures.
+It also stores tables of the conversions between redshifts and distance or time measures, in both directions (see [`ConversionInterpolation`](@ref)), and the present age of the Universe.
+A model is immutable, but it is a mutable struct with constant fields, so that the distance and time measures, which store their model, hold a reference to it instead of a copy of its tables.
 The equation of state of dark energy follows the Chevallier-Polarski-Linder parametrisation, ``w(a) = w_0 + w_a (1 - a)``.
 
 The element type `T` is always that of the underlying cosmology.
 `CosmologicalModel(h, Ωm, …)` uses the floating-point type of the promoted parameters and converts the `Cosmology.jl` object to it; `CosmologicalModel{T}(cosmo)` converts it to `T`.
 
-`CosmologicalModel{T}(model)` and `convert(CosmologicalModel{T}, model)` change the element type of a model: they rebuild it from the same redshift samples (keyword `z`) and parameters, or return `model` itself if its element type is already `T`.
-Models whose cosmologies have the same type (e.g. two `FlatLCDM`) and different element types promote to the wider element type: `promote(model32, model64)` converts `model32` to `Float64`, rebuilding its inverse tables.
+`CosmologicalModel{T}(model)` and `convert(CosmologicalModel{T}, model)` change the element type of a model, keeping its parameters and redshift samples (keyword `z`), or return `model` itself if its element type is already `T`.
+To a wider type (e.g. from `Float32` to `Float64`), the model is rebuilt, since its tables are not accurate enough for the new type; to a narrower type, its tables and age are rounded to `T` (see `Cosmos.convertTables`), which is faster and more accurate than rebuilding them in the narrower type.
+Models whose cosmologies have the same type (e.g. two `FlatLCDM`) and different element types promote to the wider element type: `promote(model32, model64)` converts `model32` to `Float64`, rebuilding its tables.
 `convert(T, model)` is not defined, because it would not return a `T`.
 
 # Fields
@@ -36,7 +38,9 @@ Models whose cosmologies have the same type (e.g. two `FlatLCDM`) and different 
 - `Ωb` [`T`]: baryon density parameter (set to -1 if unavailable)
 - `Tcmb` [`T`]: CMB temperature at present time in kelvin (stored only; it does not affect `Ωr`)
 - `Nν` [`T`]: effective number of neutrino species (stored only; it does not affect `Ωr`)
-- `toRedshift` [`ConversionsToRedshift{I, T}`]: tabulated inverse conversions `distance/time -> z` (fields: `comoving`, `lightTravel`, `luminosity`, `transverseComoving`, `angularDiameter`, `lookback`, `conformal`, and the redshift samples `redshiftSamples`)
+- `ageToday` [`T`]: age of the Universe at present time, in Gyr (`Cosmology.age(cosmology, 0)`), returned by `ageOfUniverse(model)`
+- `fromRedshift` [`ConversionsFromRedshift{I}`]: tabulated conversions `z -> distance/time` (fields: `comoving` and `lookback`), used by `ConversionInterpolation`
+- `toRedshift` [`ConversionsToRedshift{I, T}`]: tabulated conversions `distance/time -> z` (fields: `comoving`, `luminosity`, `transverseComoving`, `angularDiameter`, `lookback`, and the redshift samples `redshiftSamples`)
 
 The following properties are read from `cosmology` instead of being stored:
 - `h` [`T`]: the dimensionless Hubble parameter
@@ -49,7 +53,7 @@ The following properties are read from `cosmology` instead of being stored:
 # Parameters
 - `T`: element type, a concrete type equal to that of the parameters of `cosmology`
 - `C`: concrete type of the `Cosmology.jl` object; `CosmologicalModel{T, C}(cosmo)` uses `typeof(cosmo)`, also when `C` is abstract
-- `I`: type of the interpolation objects in `toRedshift`
+- `I`: type of the interpolation objects in `fromRedshift` and `toRedshift`
 
 # Constructors
 - `cosmo` [`AbstractCosmology`]: the underlying `Cosmology.jl` object
@@ -64,11 +68,12 @@ The following properties are read from `cosmology` instead of being stored:
 - `Ωb` [`Real`]: baryon density parameter (default `-1`, i.e. unavailable)
 - `Tcmb` [`Real` or `Temperature`]: CMB temperature at present time, in kelvin if a `Real` (default `2.7255`)
 - `Nν` [`Real`]: effective number of neutrino species (default `3`)
-- `z` [`AbstractVector` or `Nothing`]: redshift samples of the inverse tables (default `nothing`, i.e. `prepareRedshiftSamples(T)`)
+- `z` [`AbstractVector` or `Nothing`]: redshift samples of the tables (default `nothing`, i.e. `prepareRedshiftSamples(T)`, from `-0.9` to `10⁴`); at least two distinct values greater than -1; the tables cover the range of the samples (for the inverses of the angular-diameter and luminosity distances, only the part on which they increase), and a measure computed at the first or last sample may fall outside the table by rounding
 
 # Exceptions
 - `ArgumentError` from `CosmologicalModel{T}` and `CosmologicalModel{T, C}` if `T` is not a concrete type (this applies also to `CosmologyPlanck(; T)`), and from `CosmologicalModel{T, C}(cosmo)` if `T` differs from the element type of `cosmo`
 - `ArgumentError` from `convert(M, model)` if the cosmology of `model` cannot have the type required by `M` (e.g. converting a flat model to a `CosmologicalModel{Float64, OpenLCDM{Float64}}`)
+- `ArgumentError` if the keyword `z` has fewer than two distinct values greater than -1
 
 # Example
 ```julia
@@ -102,18 +107,26 @@ cosmo5 = CosmologicalModel{Float32}(cosmo1) # the same model in single precision
 	Physical Review Letters 90 (2003) 091301.
 	https://doi.org/10.1103/PhysRevLett.90.091301
 """
-struct CosmologicalModel{T <: Real, C <: AbstractCosmology, I}
-	cosmology::C
-	Ωb::T
-	Tcmb::T
-	Nν::T
-	toRedshift::ConversionsToRedshift{I, T}
+mutable struct CosmologicalModel{T <: Real, C <: AbstractCosmology, I}
+	const cosmology::C
+	const Ωb::T
+	const Tcmb::T
+	const Nν::T
+	const ageToday::T
+	const fromRedshift::ConversionsFromRedshift{I}
+	const toRedshift::ConversionsToRedshift{I, T}
 
 	CosmologicalModel(cosmo::AbstractCosmology; Ωb::Real = -1., Tcmb::Union{Real, Temperature} = 2.7255, Nν::Real = 3., z::Maybe{AbstractVector} = nothing) = begin
 		T = _elementType(cosmo)
 		zSamples = isnothing(z) ? prepareRedshiftSamples(T) : convert(Vector{T}, z)
-		toRedshift = conversionsToRedshift(cosmo, zSamples, T)
-		return new{T, typeof(cosmo), _interpolationType(toRedshift)}(cosmo, T(Ωb), T(unitifyQuantity(ɄnitSys, Tcmb, u"K")), T(Nν), toRedshift)
+		fromRedshift, toRedshift = buildConversionTables(cosmo, zSamples, T)
+		ageToday = T(ustrip(u"Gyr", Cosmology.age(cosmo, _doublePrecision(zero(T)))))
+		return new{T, typeof(cosmo), _interpolationType(toRedshift)}(cosmo, T(Ωb), T(unitifyQuantity(ɄnitSys, Tcmb, u"K")), T(Nν), ageToday, fromRedshift, toRedshift)
+	end
+
+	CosmologicalModel(cosmo::C, Ωb::T, Tcmb::T, Nν::T, ageToday::T, fromRedshift::ConversionsFromRedshift{I}, toRedshift::ConversionsToRedshift{I, T}) where {T <: Real, C <: AbstractCosmology, I} = begin
+		_elementType(cosmo) == T || throw(ArgumentError("The element type $(T) of the model differs from that of the cosmology, $(_elementType(cosmo))."))
+		return new{T, C, I}(cosmo, Ωb, Tcmb, Nν, ageToday, fromRedshift, toRedshift)
 	end
 end
 
@@ -130,8 +143,11 @@ end
 
 CosmologicalModel{T}(model::CosmologicalModel{T}) where {T <: Real} = model
 
-CosmologicalModel{T}(model::CosmologicalModel) where {T <: Real} = begin
-	return CosmologicalModel{T}(getfield(model, :cosmology); Ωb = model.Ωb, Tcmb = model.Tcmb, Nν = model.Nν, z = model.toRedshift.redshiftSamples)
+CosmologicalModel{T}(model::CosmologicalModel{S}) where {T <: Real, S} = begin
+	isconcretetype(T) || throw(ArgumentError("The element type $(T) of the model is not a concrete type; use a concrete type such as Float64."))
+	cosmo = _convertCosmology(T, getfield(model, :cosmology))
+	promote_type(T, S) == S || return CosmologicalModel(cosmo; Ωb = model.Ωb, Tcmb = model.Tcmb, Nν = model.Nν, z = model.toRedshift.redshiftSamples)
+	return CosmologicalModel(cosmo, T(model.Ωb), T(model.Tcmb), T(model.Nν), T(model.ageToday), convertTables(T, model.fromRedshift), convertTables(T, model.toRedshift))
 end
 
 CosmologicalModel(h::Real, Ωm::Real; args...) = begin
@@ -178,7 +194,7 @@ function Base.getproperty(cosmology::CosmologicalModel{T, C}, name::Symbol) wher
 	end
 end
 
-@inline Base.propertynames(::CosmologicalModel) = (:cosmology, :Ωb, :Tcmb, :Nν, :toRedshift, :h, :ΩΛ, :Ωm, :Ωr, :Ωk, :wEOSΛ)
+@inline Base.propertynames(::CosmologicalModel) = (:cosmology, :Ωb, :Tcmb, :Nν, :ageToday, :fromRedshift, :toRedshift, :h, :ΩΛ, :Ωm, :Ωr, :Ωk, :wEOSΛ)
 
 
 
