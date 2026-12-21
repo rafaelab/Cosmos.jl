@@ -11,7 +11,7 @@ Filter = t -> t !== Cosmos.ɄnitSys && t !== Cosmos.UnitSys
 ```@autodocs
 Modules = [Cosmos]
 Pages = ["distanceTime.jl"]
-Filter = t -> t === Cosmos._measureFamilies || t === Cosmos._toStorage
+Filter = t -> t === Cosmos._measureFamilies || t === Cosmos._toStorage || t === Cosmos._forwardConversion
 ```
 
 ```@autodocs

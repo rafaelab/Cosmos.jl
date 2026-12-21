@@ -1,6 +1,48 @@
 # Change log
 
 
+## [current]
+
+### Changed
+- **Breaking:** `CosmologicalModel` is a `mutable struct` whose fields are all `const`, so a model still cannot be modified after construction, and a measure stores a reference to its model instead of a copy (16 B instead of 464 B per measure for a `Float64` model). The model has two new fields, in the order `cosmology`, `Ωb`, `Tcmb`, `Nν`, `ageToday`, `fromRedshift`, `toRedshift`: `ageToday` is the present age of the Universe in Gyr, computed once, and `fromRedshift` (type `ConversionsFromRedshift`, which 2.0.0 had removed, with new contents) holds the tables of the comoving distance and of the lookback time used by `ConversionInterpolation` (see Added). The third type parameter `I` of `CosmologicalModel{T, C, I}` is now `Cosmos.InterpolationHermite{T}` (was a type of Interpolations.jl).
+- **Breaking:** the conversions from measures to redshifts (`Redshift(x)`, `ScaleFactor(x)` and the conversions between measures) interpolate `ln(1 + z)` with cubic Hermite polynomials, using the exact derivatives of the measures at the samples, limited to keep the interpolation monotonic (Fritsch and Carlson), instead of Steffen's monotonic interpolation from Interpolations.jl. Their values change: with the default samples and `CosmologyPlanck()`, the largest relative errors measured for `10⁻⁴ ≤ z < 10⁴` decreased from 5.6 × 10⁻⁵ to 4.9 × 10⁻⁸ for the comoving distance, from 4.7 × 10⁻⁵ to 2.0 × 10⁻⁶ for the luminosity distance, and from 8.7 × 10⁻⁵ to 1.6 × 10⁻⁶ for the lookback time. Close to the maximum of the angular-diameter distance (`z ≈ 1.6`), where the inverse is ill-conditioned, the errors remain up to about 10⁻²; `ConversionQuadrature` (see Added) is accurate there.
+- **Breaking:** `ConversionsToRedshift` no longer has the fields `lightTravel` and `conformal`: the light-travel distance is inverted through the table of the lookback time (`t_L = d / c`), and the conformal time through that of the comoving distance (`d_C = c η`). Each table to redshifts covers the largest range of samples around `z = 0` on which the measure increases and its derivative is positive, so the table of the angular-diameter distance ends at the last sample before its maximum. The distances between that sample and the maximum now throw a `DomainError` (a window of about 0.03 in redshift below the maximum for an open model with `Ωk = 0.06`); in 2.0.0, whose table ended at the sample with the largest distance, possibly beyond the maximum, they were inverted with errors up to 1 %.
+- **Breaking:** the integrals of Cosmology.jl are computed with their integration limits promoted to at least `Float64`, then rounded to the element type of the model. The results of `Float32` models change and are accurate to `Float32` rounding (measured relative errors below 7.4 × 10⁻⁸ against `Float64` models with the same parameters, instead of up to 3.2 × 10⁻⁵ in 2.0.0, where QuadGK integrated in `Float32` with its default tolerance `√eps(Float32)`). The integrals of `Float64` models are unchanged, bit by bit.
+- The lookback time is tabulated from integrals between consecutive samples, like the comoving distance (it was integrated from `z = 0` to each sample), and both are accumulated outwards from `z = 0` (the comoving distance was accumulated from the first sample). The tabulated values change at the level of rounding. As before for the distances, a measure computed at the first or last sample (`z = -0.9` or `z = 10⁴` by default) may fall outside the table by rounding, and its inverse then throws a `DomainError`; this now applies to the lookback time and the light-travel distance too.
+- The lookback time between two redshifts, `TimeLookback(cosmo, z, z0)`, is computed as one integral instead of the difference of two (relative changes up to 4 × 10⁻¹²).
+- Dependencies: Interpolations.jl is no longer used; PrecompileTools.jl is a new dependency.
+
+### Added
+- Conversion methods, passed as the last argument of the constructors of the measures from redshifts or scale factors, of `Redshift(x)` and `ScaleFactor(x)` for a measure `x`, and of the conversions between measures (e.g. `DistanceLuminosity(d, method)`): `ConversionQuadrature()` and `ConversionInterpolation()`, subtypes of the public abstract type `Cosmos.AbstractConversionMethod`. The defaults are unchanged: measures are integrated, and redshifts interpolated. `ConversionInterpolation()` interpolates measures from redshifts in the tables of the model, 2.6 times faster than the integral at `z = 1`, with relative errors below 4.1 × 10⁻⁸ (measured). `ConversionQuadrature()` refines interpolated redshifts with Newton's method, to relative errors below 1.4 × 10⁻¹² for the distances and 4.5 × 10⁻¹⁰ for the times in round trips (measured). The docstrings of both methods list the measured errors.
+- `model.ageToday`, the present age of the Universe in Gyr; `ageOfUniverse(cosmo)` returns it.
+
+### Fixed
+- `Redshift(d)` for the luminosity distance at negative redshifts: in 2.0.0 its table included the redshifts below the minimum of the luminosity distance (`z ≈ -0.51` for Planck), where the inverse is not single-valued, and returned e.g. −0.26 instead of −0.1. The table now starts at that minimum.
+- The tables to redshifts of `Float32` models: samples whose measures coincide in `Float32` (lookback times near the age of the Universe) produced non-increasing knots and `NaN` slopes. Such samples are now merged.
+- The present age of the Universe of a `Float32` model was integrated in `Float32` (relative error about 10⁻⁵); it is integrated in double precision, like all integrals (see Changed).
+
+### Performance
+Measured with BenchmarkTools on one machine, for `CosmologyPlanck()` in `Float64`, against 2.0.0 in the same session:
+- Building a model: 833 µs down to 288 µs (integrals between consecutive samples, and two fewer tables).
+- `CosmologicalModel{Float32}(model)`: 238 µs down to 29 µs (the tables are rounded instead of rebuilt); widening to `Float64` still rebuilds them (811 µs down to 266 µs).
+- `ageOfUniverse(cosmo)`: 2.5 µs down to 2 ns (stored in the model).
+- Measures from a redshift: 127 ns down to 101 ns; the lookback time between two redshifts: 239 ns down to 104 ns. With `ConversionInterpolation()`: 39 ns. Broadcasting over 10⁴ redshifts: 3.5 ms and 5.9 MB down to 3.0 ms and 1.4 MB, or 0.40 ms with `ConversionInterpolation()`.
+- `Redshift(d)` is slower, 28 ns up to 34 ns, because the interpolated variable is `ln(1 + z)`; with `ConversionQuadrature()` it takes about 170 ns.
+- Load time and first calls: `using Cosmos` takes 0.25 s instead of 0.57 s (Interpolations.jl and its dependencies are no longer loaded), and the first calls of common functions take 3 to 11 ms instead of 18 to 300 ms, thanks to a PrecompileTools workload (`src/precompile.jl`).
+
+### Code organisation
+- New files: `src/conversionMethods.jl` (the conversion methods) and `src/precompile.jl` (the precompilation workload). `src/interpolation.jl` defines the cubic Hermite interpolation (`InterpolationHermite`) and the construction of monotonic slopes (`_monotoneSlopes`, `_slopeSteffen`, `_strictlyIncreasing`).
+- `buildConversionTables(cosmo, z, T)` builds the tables in both directions (replacing `conversionsToRedshift`); `convertTables(T, tables)` rounds them to a narrower type; `inverseRedshift(method, …)` computes the inverse conversions. `transverseFromComoving(cosmo, dC, dH)` takes the Hubble distance and works with plain numbers (was `transverseFromComoving(cosmo, dC)` with quantities), and `transverseFromComovingDerivative` gives its derivative.
+- The integration limits of all integrals go through `_doublePrecision`.
+
+### Documentation
+- The docstrings of `AbstractDistanceMeasure` and `AbstractTimeMeasure` describe the conversion methods and the inversion of the light-travel distance and the conformal time through other tables; those of `ConversionQuadrature` and `ConversionInterpolation` give the measured accuracy, as observations, not guarantees. The API page has a section on conversion methods. The docstring of `CosmologicalModel` describes the new fields, the change of element type, and the range covered by the tables. README: the conversion methods and their accuracy.
+
+### Tests
+- New test files: `interpolation.jl` (exactness of the Hermite interpolation on cubics, monotonic slopes, construction errors, units and range checks) and `ambiguities.jl` (no method ambiguities).
+- New tests of the conversion methods, for all measures in four cosmologies (flat, open and closed ΛCDM, and w₀wₐCDM) and both unit systems: interpolated measures against the integrals, for one and two redshifts; round trips with both methods; the luminosity distance at negative redshifts; Newton's method near and beyond the maximum of the angular-diameter distance; `Float32` round trips; type stability and absence of allocations. Tests of the model: new fields, constant fields, size of a measure, stored age, conversion of the tables when the element type changes.
+
+
 ##  2.0.0 - 2026-12-22
 
 ### Changed

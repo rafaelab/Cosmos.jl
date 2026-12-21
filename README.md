@@ -8,7 +8,7 @@ Pragmatic helpers for cosmology that wrap [Cosmology.jl](https://github.com/Juli
 
 ## Features
 
-- `CosmologicalModel` keeps planck-compatible defaults, cached interpolation tables (distance/time → redshift), and guards for optional parameters (e.g., baryons).
+- `CosmologicalModel` keeps planck-compatible defaults, cached interpolation tables (redshift ↔ distance/time), and guards for optional parameters (e.g., baryons).
 - Distance/time wrappers such as `DistanceComoving`, `DistanceLightTravel`, `TimeLookback`, and `TimeConformal` work with `Redshift`/`ScaleFactor` conversions out of the box.
 - Concretely typed conversion tables keep lookups fast, type-stable and allocation-free.
 - `CosmologyPlanck()` seeds the default cosmology, so you can build conversions without wiring up parameters manually.
@@ -53,7 +53,15 @@ dt = DistanceLightTravel(cosmo, z, z0)
 All measures are positive for a source farther than the observer (`z > z0`), negative for a nearer one, and zero for `z = z0`.
 
 Conversions from redshifts to measures evaluate the integrals of Cosmology.jl directly.
-Conversions from measures to redshifts (`Redshift(d)`, and conversions between measures) use monotonic interpolation tables that each `CosmologicalModel` builds once, so they cost a table lookup.
+Conversions from measures to redshifts (`Redshift(d)`, and conversions between measures) use monotonic cubic interpolation tables that each `CosmologicalModel` builds once, so they cost a table lookup.
+A conversion method as last argument swaps the two strategies: `ConversionInterpolation()` interpolates the tables for a measure as well, which is a few times faster, and `ConversionQuadrature()` refines an interpolated redshift with Newton's method, to the accuracy of the integrals:
+
+```julia
+d = DistanceComoving(cosmo, Redshift(1.), ConversionInterpolation()) # relative error ≲ 10⁻⁷
+z = Redshift(d, ConversionQuadrature()) # relative error ≲ 10⁻¹²
+```
+
+With the default tables, redshifts interpolated from distances and times have relative errors of a few 10⁻⁶ at most, except for the angular-diameter distance close to its maximum (z ≈ 1.6), where the inverse is ill-conditioned; the docstrings of `ConversionInterpolation` and `ConversionQuadrature` list the measured errors.
 
 ## Units
 
