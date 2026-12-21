@@ -52,20 +52,22 @@ end
 		CosmologicalModel(1, 1) => Float64,
 		CosmologicalModel(c64) => Float64,
 		CosmologyPlanck(; T = Float32) => Float32,
-		convert(Float32, CosmologyPlanck()) => Float32,
+		CosmologicalModel{Float32}(CosmologyPlanck()) => Float32,
+		CosmologicalModel{Float32}(c64) => Float32,
 	)
 	for (model, T) ∈ models
 		@test eltype(model) == T
-		@test eltype(model.cosmology) == T
+		@test model.h isa T
 		@test model.Ωb isa T
 		@test model.wEOSΛ isa NTuple{2, T}
 		@test eltype(DistanceComoving(model, Redshift(one(T)))) == T
 	end
 
-	@test_throws ArgumentError CosmologicalModel{typeof(c64), Float32}(c64)
+	@test_throws ArgumentError CosmologicalModel{Float32, typeof(c64)}(c64)
 	@test_throws ArgumentError CosmologyPlanck(; T = Real)
-	@test_throws ArgumentError convert(AbstractFloat, CosmologyPlanck())
-	@test CosmologicalModel{Cosmology.FlatLCDM, Float64}(c64) isa CosmologicalModel{typeof(c64), Float64}
+	@test_throws ArgumentError CosmologicalModel{AbstractFloat}(CosmologyPlanck())
+	@test_throws ArgumentError CosmologicalModel{Real}(c64)
+	@test CosmologicalModel{Float64, Cosmology.FlatLCDM}(c64) isa CosmologicalModel{Float64, typeof(c64)}
 end
 
 
@@ -85,10 +87,57 @@ end
 #
 @testset "Type conversion and promotion" begin
 	planckF64 = CosmologyPlanck()
-	planckF32 = convert(Float32, planckF64)
+	planckF32 = CosmologicalModel{Float32}(planckF64)
 	@test eltype(planckF32) == Float32
-	@test eltype(planckF32.h) == Float32
+	@test planckF32.h isa Float32
 	@test planckF32.cosmology isa Cosmology.FlatLCDM{Float32}
+	@test (planckF32.Ωb, planckF32.Tcmb, planckF32.Nν) == Float32.((planckF64.Ωb, planckF64.Tcmb, planckF64.Nν))
+	@test convert(CosmologicalModel{Float32}, planckF64) isa CosmologicalModel{Float32}
+	@test convert(typeof(planckF32), planckF64) isa typeof(planckF32)
+
+	# the model itself is returned if its element type is unchanged
+	@test CosmologicalModel{Float64}(planckF64) === planckF64
+	@test convert(CosmologicalModel{Float64}, planckF64) === planckF64
+
+	# custom redshift samples are kept
+	zSamples = collect(range(0., 5.; length = 50))
+	custom = CosmologicalModel(Cosmology.cosmology(); z = zSamples)
+	@test CosmologicalModel{Float32}(custom).toRedshift.redshiftSamples == Float32.(zSamples)
+
+	# convert(T, model) would not return a T
+	@test_throws MethodError convert(Float32, planckF64)
+	@test_throws ArgumentError convert(CosmologicalModel{Float64, Cosmology.OpenLCDM{Float64}}, planckF64)
+
+	# promotion, only between cosmologies of the same type
+	promoted = promote(planckF32, planckF64)
+	@test eltype.(promoted) == (Float64, Float64)
+	@test typeof(promoted[1]) == typeof(planckF64)
+	@test promoted[2] === planckF64
+	@test all(model -> eltype(model) == Float64, [planckF32, planckF64])
+	@test_throws ErrorException promote(planckF64, CosmologicalModel(0.69, 0.29, 0.06))
+end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "No methods of Base functions for the types of Cosmology.jl" begin
+	c64 = Cosmology.cosmology()
+	c32 = Cosmos._convertCosmology(Float32, c64)
+	@test c32 isa Cosmology.FlatLCDM{Float32}
+	@test c32.h == Float32(c64.h)
+	@test Cosmos._elementType(c32) == Float32
+	@test_throws MethodError convert(Float32, c64)
+	@test promote_rule(typeof(c32), typeof(c64)) === Union{}
+	@test eltype(c64) === Any
+end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "CMB temperature as a quantity" begin
+	@test CosmologicalModel(0.69, 0.29; Tcmb = 2.7255u"K").Tcmb === 2.7255
+	@test isapprox(CosmologicalModel(0.69, 0.29; Tcmb = 2725.5u"mK").Tcmb, 2.7255; rtol = 1e-15)
+	@test CosmologicalModel(0.69f0, 0.29f0; Tcmb = 2.7255u"K").Tcmb isa Float32
 end
 
 

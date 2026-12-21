@@ -8,6 +8,18 @@ export
 	Redshift{T <: Real}
 
 Convenient object to handle redshifts.
+
+# Constructors
+- `Redshift(z)` for a number `z > -1`, with element type `typeof(z)`
+- `Redshift{T}(z)` with element type `T`, from a number or a `Redshift`
+- `Redshift(a)` from a `ScaleFactor`, as `z = 1 / a - 1`
+
+To change the element type, use `Redshift{T}(z)` or `convert(Redshift{T}, z)`.
+`convert(T, z)` with `T <: Real` is not defined, because it would not return a `T`; the number is `z.value`.
+Redshifts with different element types promote to a common one.
+
+# Exceptions
+- `DomainError` if `z ≤ -1`
 """
 struct Redshift{T <: Real}
 	value::T
@@ -20,12 +32,26 @@ end
 
 Redshift(z::Real) = Redshift{typeof(z)}(z)
 
+Redshift{T}(z::Redshift) where {T} = convert(Redshift{T}, z)
+
 # ----------------------------------------------------------------------------------------------- #
 # 
 @doc """
 	ScaleFactor{T <: Real}
 
 Convenient object to handle scale factors.
+
+# Constructors
+- `ScaleFactor(a)` for a number `a > 0`, with element type `typeof(a)`
+- `ScaleFactor{T}(a)` with element type `T`, from a number or a `ScaleFactor`
+- `ScaleFactor(z)` from a `Redshift`, as `a = 1 / (1 + z)`
+
+To change the element type, use `ScaleFactor{T}(a)` or `convert(ScaleFactor{T}, a)`.
+`convert(T, a)` with `T <: Real` is not defined, because it would not return a `T`; the number is `a.value`.
+Scale factors with different element types promote to a common one.
+
+# Exceptions
+- `DomainError` if `a ≤ 0`
 """
 struct ScaleFactor{T <: Real}
 	value::T
@@ -37,6 +63,8 @@ struct ScaleFactor{T <: Real}
 end
 
 ScaleFactor(a::Real) = ScaleFactor{typeof(a)}(a)
+
+ScaleFactor{T}(a::ScaleFactor) where {T} = convert(ScaleFactor{T}, a)
 
 ScaleFactor(redshift::Redshift) = convert(ScaleFactor{eltype(redshift)}, redshift)
 
@@ -51,11 +79,9 @@ Redshift(scaleFactor::ScaleFactor) = convert(Redshift{eltype(scaleFactor)}, scal
 @inline Base.convert(::Type{Redshift{Z1}}, z::Redshift{Z2}) where {Z1, Z2} = Redshift{Z1}(Z1(z.value))
 @inline Base.convert(::Type{Redshift{Z}}, scaleFactor::ScaleFactor{A}) where {Z, A} = Redshift{Z}(1. / scaleFactor.value - 1.)
 @inline Base.convert(::Type{Redshift}, scaleFactor::ScaleFactor{A}) where {A} = convert(Redshift{A}, scaleFactor)
-@inline Base.convert(::Type{Z}, z::Redshift) where {Z <: Real} = Redshift{Z}(z.value)
 @inline Base.convert(::Type{ScaleFactor{A1}}, a::ScaleFactor{A2}) where {A1, A2} = ScaleFactor{A1}(A1(a.value))
 @inline Base.convert(::Type{ScaleFactor{A}}, redshift::Redshift{Z}) where {Z, A} = ScaleFactor{A}(1. / (1. + redshift.value))
 @inline Base.convert(::Type{ScaleFactor}, redshift::Redshift{Z}) where {Z} = convert(ScaleFactor{Z}, redshift)
-@inline Base.convert(::Type{A}, a::ScaleFactor) where {A <: Real} = ScaleFactor{A}(a.value)
 
 @inline Base.promote_rule(::Type{Redshift{Z1}}, ::Type{Redshift{Z2}}) where {Z1, Z2} = Redshift{promote_type(Z1, Z2)}
 @inline Base.promote_rule(::Type{ScaleFactor{A1}}, ::Type{ScaleFactor{A2}}) where {A1, A2} = ScaleFactor{promote_type(A1, A2)}

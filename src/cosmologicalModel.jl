@@ -12,7 +12,9 @@ export
 # 
 @doc raw"""
 	CosmologicalModel(cosmo; Ωb = -1, Tcmb = 2.7255, Nν = 3, z = nothing)
-	CosmologicalModel{C, T}(cosmo; kwargs...)
+	CosmologicalModel{T}(cosmo; kwargs...)
+	CosmologicalModel{T, C}(cosmo; kwargs...)
+	CosmologicalModel{T}(model)
 	CosmologicalModel(h, Ωm; kwargs...)
 	CosmologicalModel(h, Ωm, Ωk; kwargs...)
 	CosmologicalModel(h, Ωm, Ωk, Ωr; kwargs...)
@@ -23,14 +25,18 @@ It also stores the tabulated inverse conversions (distance or time to redshift) 
 The equation of state of dark energy follows the Chevallier-Polarski-Linder parametrisation, ``w(a) = w_0 + w_a (1 - a)``.
 
 The element type `T` is always that of the underlying cosmology.
-`CosmologicalModel(h, Ωm, …)` uses the floating-point type of the promoted parameters and converts the `Cosmology.jl` object to it.
+`CosmologicalModel(h, Ωm, …)` uses the floating-point type of the promoted parameters and converts the `Cosmology.jl` object to it; `CosmologicalModel{T}(cosmo)` converts it to `T`.
+
+`CosmologicalModel{T}(model)` and `convert(CosmologicalModel{T}, model)` change the element type of a model: they rebuild it from the same redshift samples (keyword `z`) and parameters, or return `model` itself if its element type is already `T`.
+Models whose cosmologies have the same type (e.g. two `FlatLCDM`) and different element types promote to the wider element type: `promote(model32, model64)` converts `model32` to `Float64`, rebuilding its inverse tables.
+`convert(T, model)` is not defined, because it would not return a `T`.
 
 # Fields
 - `cosmology` [`C`]: underlying `Cosmology.jl` object (concrete type, e.g. `FlatLCDM{T}`)
 - `Ωb` [`T`]: baryon density parameter (set to -1 if unavailable)
 - `Tcmb` [`T`]: CMB temperature at present time in kelvin (stored only; it does not affect `Ωr`)
 - `Nν` [`T`]: effective number of neutrino species (stored only; it does not affect `Ωr`)
-- `toRedshift` [`ConversionsToRedshift{I, T}`]: tabulated inverse conversions `distance/time -> z` (fields: `comoving`, `lightTravel`, `luminosity`, `transverseComoving`, `angularDiameter`, `lookback`, `conformal`)
+- `toRedshift` [`ConversionsToRedshift{I, T}`]: tabulated inverse conversions `distance/time -> z` (fields: `comoving`, `lightTravel`, `luminosity`, `transverseComoving`, `angularDiameter`, `lookback`, `conformal`, and the redshift samples `redshiftSamples`)
 
 The following properties are read from `cosmology` instead of being stored:
 - `h` [`T`]: the dimensionless Hubble parameter
@@ -41,12 +47,14 @@ The following properties are read from `cosmology` instead of being stored:
 - `wEOSΛ` [`NTuple{2, T}`]: the parameters ``(w_0, w_a)`` of the equation of state of dark energy; ``(-1, 0)`` for ΛCDM
 
 # Parameters
-- `C`: concrete type of the `Cosmology.jl` object; `CosmologicalModel{C, T}(cosmo)` uses `typeof(cosmo)`, also when `C` is abstract
-- `T`: element type, a concrete type equal to `eltype(cosmology)`
+- `T`: element type, a concrete type equal to that of the parameters of `cosmology`
+- `C`: concrete type of the `Cosmology.jl` object; `CosmologicalModel{T, C}(cosmo)` uses `typeof(cosmo)`, also when `C` is abstract
 - `I`: type of the interpolation objects in `toRedshift`
 
 # Constructors
 - `cosmo` [`AbstractCosmology`]: the underlying `Cosmology.jl` object
+- `model` [`CosmologicalModel`]: a model to convert to the element type `T`
+- `T` [`Type{<: Real}`]: the element type, a concrete type
 - `h` [`Real`]: the dimensionless Hubble parameter
 - `Ωm` [`Real`]: the matter density parameter
 - `Ωk` [`Real`]: the curvature density parameter (default `0`)
@@ -54,12 +62,13 @@ The following properties are read from `cosmology` instead of being stored:
 
 # Keywords
 - `Ωb` [`Real`]: baryon density parameter (default `-1`, i.e. unavailable)
-- `Tcmb` [`Real`]: CMB temperature at present time in kelvin (default `2.7255`)
+- `Tcmb` [`Real` or `Temperature`]: CMB temperature at present time, in kelvin if a `Real` (default `2.7255`)
 - `Nν` [`Real`]: effective number of neutrino species (default `3`)
 - `z` [`AbstractVector` or `Nothing`]: redshift samples of the inverse tables (default `nothing`, i.e. `prepareRedshiftSamples(T)`)
 
 # Exceptions
-- `ArgumentError` from `CosmologicalModel{C, T}(cosmo)` if `T` is not a concrete type or `T ≠ eltype(cosmo)`; this applies also to `CosmologyPlanck(; T)` and `convert(T, model)`
+- `ArgumentError` from `CosmologicalModel{T}` and `CosmologicalModel{T, C}` if `T` is not a concrete type (this applies also to `CosmologyPlanck(; T)`), and from `CosmologicalModel{T, C}(cosmo)` if `T` differs from the element type of `cosmo`
+- `ArgumentError` from `convert(M, model)` if the cosmology of `model` cannot have the type required by `M` (e.g. converting a flat model to a `CosmologicalModel{Float64, OpenLCDM{Float64}}`)
 
 # Example
 ```julia
@@ -79,6 +88,7 @@ cosmo1 = CosmologicalModel(Cosmology.FlatLCDM{Float64}(h, ΩΛ, Ωm, Ωr); Nν =
 cosmo2 = CosmologicalModel(h, Ωm; Tcmb = Tcmb, Nν = Nν) # flat; Ωr from the defaults of Cosmology.jl
 cosmo3 = CosmologicalModel(h, Ωm, Ωk; Tcmb = Tcmb, Nν = Nν) # possibly curved; Ωr from the defaults of Cosmology.jl
 cosmo4 = CosmologicalModel(h, Ωm, Ωk, Ωr; Tcmb = Tcmb, Nν = Nν) # possibly curved; Ωr given explicitly
+cosmo5 = CosmologicalModel{Float32}(cosmo1) # the same model in single precision
 ```
 
 # Reference
@@ -91,48 +101,52 @@ cosmo4 = CosmologicalModel(h, Ωm, Ωk, Ωr; Tcmb = Tcmb, Nν = Nν) # possibly 
 	E. Linder
 	Physical Review Letters 90 (2003) 091301.
 	https://doi.org/10.1103/PhysRevLett.90.091301
-
-# To do
-- Consider taking `Unitful` quantities.
 """
-struct CosmologicalModel{C <: AbstractCosmology, T <: Real, I}
+struct CosmologicalModel{T <: Real, C <: AbstractCosmology, I}
 	cosmology::C
 	Ωb::T
 	Tcmb::T
 	Nν::T
 	toRedshift::ConversionsToRedshift{I, T}
 
-	CosmologicalModel(cosmo::AbstractCosmology; Ωb::Real = -1., Tcmb::Real = 2.7255, Nν::Real = 3., z::Maybe{AbstractVector} = nothing) = begin
-		T = eltype(cosmo)
+	CosmologicalModel(cosmo::AbstractCosmology; Ωb::Real = -1., Tcmb::Union{Real, Temperature} = 2.7255, Nν::Real = 3., z::Maybe{AbstractVector} = nothing) = begin
+		T = _elementType(cosmo)
 		zSamples = isnothing(z) ? prepareRedshiftSamples(T) : convert(Vector{T}, z)
 		toRedshift = conversionsToRedshift(cosmo, zSamples, T)
-		return new{typeof(cosmo), T, _interpolationType(toRedshift)}(cosmo, T(Ωb), T(Tcmb), T(Nν), toRedshift)
+		return new{T, typeof(cosmo), _interpolationType(toRedshift)}(cosmo, T(Ωb), T(unitifyQuantity(ɄnitSys, Tcmb, u"K")), T(Nν), toRedshift)
 	end
 end
 
-CosmologicalModel{C, T}(cosmo::C; args...) where {C <: AbstractCosmology, T <: Real} = begin
+CosmologicalModel{T, C}(cosmo::C; args...) where {T <: Real, C <: AbstractCosmology} = begin
 	isconcretetype(T) || throw(ArgumentError("The element type $(T) of the model is not a concrete type; use a concrete type such as Float64."))
-	eltype(cosmo) == T || throw(ArgumentError("The element type $(T) of the model differs from that of the cosmology, $(eltype(cosmo))."))
+	_elementType(cosmo) == T || throw(ArgumentError("The element type $(T) of the model differs from that of the cosmology, $(_elementType(cosmo))."))
 	return CosmologicalModel(cosmo; args...)
 end
 
 CosmologicalModel{T}(cosmo::AbstractCosmology; args...) where {T <: Real} = begin
-	return CosmologicalModel(convert(T, cosmo); args...)
+	isconcretetype(T) || throw(ArgumentError("The element type $(T) of the model is not a concrete type; use a concrete type such as Float64."))
+	return CosmologicalModel(_convertCosmology(T, cosmo); args...)
+end
+
+CosmologicalModel{T}(model::CosmologicalModel{T}) where {T <: Real} = model
+
+CosmologicalModel{T}(model::CosmologicalModel) where {T <: Real} = begin
+	return CosmologicalModel{T}(getfield(model, :cosmology); Ωb = model.Ωb, Tcmb = model.Tcmb, Nν = model.Nν, z = model.toRedshift.redshiftSamples)
 end
 
 CosmologicalModel(h::Real, Ωm::Real; args...) = begin
 	cosmo = Cosmology.cosmology(h = h, OmegaM = Ωm)
-	return CosmologicalModel(convert(float(promote_type(typeof(h), typeof(Ωm))), cosmo); args...)
+	return CosmologicalModel{float(promote_type(typeof(h), typeof(Ωm)))}(cosmo; args...)
 end
 
 CosmologicalModel(h::Real, Ωm::Real, Ωk::Real; args...) = begin
 	cosmo = Cosmology.cosmology(h = h, OmegaM = Ωm, OmegaK = Ωk)
-	return CosmologicalModel(convert(float(promote_type(typeof(h), typeof(Ωm), typeof(Ωk))), cosmo); args...)
+	return CosmologicalModel{float(promote_type(typeof(h), typeof(Ωm), typeof(Ωk)))}(cosmo; args...)
 end
 
 CosmologicalModel(h::Real, Ωm::Real, Ωk::Real, Ωr::Real; args...) = begin
 	cosmo = Cosmology.cosmology(h = h, OmegaM = Ωm, OmegaK = Ωk, OmegaR = Ωr)
-	return CosmologicalModel(convert(float(promote_type(typeof(h), typeof(Ωm), typeof(Ωk), typeof(Ωr))), cosmo); args...)
+	return CosmologicalModel{float(promote_type(typeof(h), typeof(Ωm), typeof(Ωk), typeof(Ωr)))}(cosmo; args...)
 end
 
 
@@ -145,7 +159,7 @@ Property access for `CosmologicalModel`.
 The properties `h`, `ΩΛ`, `Ωm`, `Ωr`, `Ωk` and `wEOSΛ` are not stored; they are read from the underlying `cosmology` field to avoid data duplication.
 Accessing them in a tight loop is fine; for absolute maximum performance use `cosmology.cosmology.h` etc. to bypass dispatch.
 """
-function Base.getproperty(cosmology::CosmologicalModel{C, T}, name::Symbol) where {C, T}
+function Base.getproperty(cosmology::CosmologicalModel{T, C}, name::Symbol) where {T, C}
 	c = getfield(cosmology, :cosmology)
 	if name === :h
 		return c.h
@@ -187,7 +201,7 @@ Convenience constructor for the Planck 2018 cosmological parameters (TT,TE,EE+lo
 function CosmologyPlanck(; T::Type = Float64)
 	c0 = Cosmology.cosmology()
 	cosmo = Cosmology.FlatLCDM{T}(T(c0.h), T(c0.Ω_Λ), T(c0.Ω_m), T(c0.Ω_r))
-	return CosmologicalModel{typeof(cosmo), T}(cosmo; Ωb = T(0.023), Nν = T(3.04), Tcmb = T(2.7255))
+	return CosmologicalModel{T, typeof(cosmo)}(cosmo; Ωb = T(0.023), Nν = T(3.04), Tcmb = T(2.7255))
 end
 
 
@@ -239,7 +253,7 @@ Despite the name, this does not refer to the dark matter, which is cold in all m
 # Input
 - `cosmology` [`CosmologicalModel`]: the cosmological model
 """
-@inline isCold(::CosmologicalModel{C}) where {C} = C <: Union{Cosmology.FlatLCDM, Cosmology.OpenLCDM, Cosmology.ClosedLCDM}
+@inline isCold(::CosmologicalModel{T, C}) where {T, C} = C <: Union{Cosmology.FlatLCDM, Cosmology.OpenLCDM, Cosmology.ClosedLCDM}
 
 
 @doc """
@@ -252,23 +266,27 @@ Despite the name, this does not refer to warm dark matter.
 # Input
 - `cosmology` [`CosmologicalModel`]: the cosmological model
 """
-@inline isWarm(cosmology::CosmologicalModel{C}) where {C} = C <: Union{Cosmology.FlatWCDM, Cosmology.OpenWCDM, Cosmology.ClosedWCDM}
+@inline isWarm(cosmology::CosmologicalModel{T, C}) where {T, C} = C <: Union{Cosmology.FlatWCDM, Cosmology.OpenWCDM, Cosmology.ClosedWCDM}
 
 
 # ----------------------------------------------------------------------------------------------- #
 # 
-@inline Base.eltype(::CosmologicalModel{C, T}) where {C, T} = T
+@inline Base.eltype(::CosmologicalModel{T}) where {T} = T
 
 Base.:(==)(cosmol1::CosmologicalModel, cosmol2::CosmologicalModel) = begin
 	return getfield(cosmol1, :cosmology) == getfield(cosmol2, :cosmology) && cosmol1.Ωb == cosmol2.Ωb && cosmol1.Nν == cosmol2.Nν && cosmol1.wEOSΛ == cosmol2.wEOSΛ
 end
 
-Base.convert(::Type{T}, cosmology::CosmologicalModel{C, U}) where {C, T <: Real, U} = begin
-	return CosmologicalModel{typeof(convert(T, cosmology.cosmology)), T}(convert(T, cosmology.cosmology); Ωb = cosmology.Ωb, Nν = cosmology.Nν, Tcmb = cosmology.Tcmb)
+Base.convert(::Type{M}, model::CosmologicalModel) where {T, M <: CosmologicalModel{T}} = begin
+	model isa M && return model
+	converted = CosmologicalModel{T}(model)
+	converted isa M || throw(ArgumentError("A model of type $(typeof(model)) cannot be converted to $(M), because the types of their cosmologies differ."))
+	return converted
 end
 
-Base.promote_rule(::Type{CosmologicalModel{C, T₁, I₁}}, ::Type{CosmologicalModel{C, T₂, I₂}}) where {C, T₁, T₂, I₁, I₂} = begin
-	return CosmologicalModel{C, promote_type(T₁, T₂)}
+# models promote only if their cosmologies have the same type, up to the element type
+for C ∈ (:FlatLCDM, :OpenLCDM, :ClosedLCDM, :FlatWCDM, :OpenWCDM, :ClosedWCDM)
+	@eval Base.promote_rule(::Type{CosmologicalModel{T₁, $(C){T₁}, I₁}}, ::Type{CosmologicalModel{T₂, $(C){T₂}, I₂}}) where {T₁, T₂, I₁, I₂} = CosmologicalModel{promote_type(T₁, T₂), $(C){promote_type(T₁, T₂)}}
 end
 
 

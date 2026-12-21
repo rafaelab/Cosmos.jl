@@ -25,4 +25,22 @@ end
 end
 
 
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "Densities: unit systems" begin
+	cosmo = CosmologyPlanck()
+	ɄnitSys, UnitSys = Cosmos.ɄnitSys, Cosmos.UnitSys
+	functions = (computeCriticalDensity, computeMatterDensity, computeRadiationDensity, computeCurvatureDensity, computeDarkEnergyDensity, computeBaryonDensity)
+	for f ∈ functions, z ∈ (0., 1.)
+		ρ = f(cosmo; z = z)
+		ρU = f(ɄnitSys, cosmo; z = z)
+		@test f(UnitSys, cosmo; z = z) === ρ
+		@test ρU isa Float64
+		@test isapprox(ρU, ustrip(u"kg/m^3", ρ); rtol = 1e-12)
+	end
+	@test_throws ArgumentError computeBaryonDensity(ɄnitSys, CosmologicalModel(0.69, 0.29))
+end
+
+
 # ----------------------------------------------------------------------------------------------- #

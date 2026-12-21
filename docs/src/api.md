@@ -6,6 +6,13 @@ DocTestSetup = quote
 end
 ```
 
+## Unit systems
+
+```@docs
+Cosmos.ɄnitSys
+Cosmos.UnitSys
+```
+
 ## Cosmological models
 
 ```@autodocs
@@ -25,7 +32,7 @@ Pages = ["redshift.jl"]
 ```@autodocs
 Modules = [Cosmos]
 Pages = ["distanceTime.jl"]
-Filter = t -> t !== Cosmos._measureFamilies
+Filter = t -> t !== Cosmos._measureFamilies && t !== Cosmos._toStorage
 ```
 
 ## Background quantities
@@ -40,11 +47,5 @@ Pages = ["background.jl"]
 ```@autodocs
 Modules = [Cosmos]
 Pages = ["densities.jl"]
-```
-
-## Extensions of Cosmology.jl types
-
-```@autodocs
-Modules = [Cosmos]
-Pages = ["cosmologyExtensions.jl"]
+Filter = t -> t !== Cosmos._toPreferredUnits
 ```

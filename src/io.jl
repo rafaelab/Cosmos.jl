@@ -11,8 +11,8 @@ Display information of `CosmologicalModel` types.
 - `io` [`IO`]: `IO`-type objects with standard output 
 - `cosmology` [`CosmologicalModel`]: the cosmological model object 
 """
-function Base.show(io::IO, cosmology::CosmologicalModel{C, T}) where {C, T}
-	printstyled(io, "CosmologicalModel{$(C), $(T)} = \n"; bold = true)
+function Base.show(io::IO, cosmology::CosmologicalModel{T, C}) where {T, C}
+	printstyled(io, "CosmologicalModel{$(T), $(C)} = \n"; bold = true)
 	if isFlat(cosmology)
 		print(io, "  . shape: flat\n")
 	elseif isOpen(cosmology)

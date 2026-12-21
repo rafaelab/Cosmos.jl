@@ -52,8 +52,7 @@ end
 		CosmologicalModel(Cosmology.cosmology(h = 0.69, OmegaM = 0.29, w0 = -0.9, wa = 0.1)),
 	)
 	for cosmo ∈ models, z ∈ (0.1, 1., 4.)
-		# luminosity distances from a single redshift are negative (q(0) - q(z)), see comparisonCosmoCalc.jl
-		dL = -DistanceLuminosity(cosmo, Redshift(z)).value
+		dL = DistanceLuminosity(cosmo, Redshift(z)).value
 		dA = DistanceAngularDiameter(cosmo, Redshift(z)).value
 		@test isapprox(dL, (1 + z) ^ 2 * dA; rtol = 1e-8)
 	end
@@ -157,6 +156,160 @@ end
 	@test isapprox(convert(TimeConformal, tl).value, tc.value; rtol = 1e-5)
 	@test isapprox((tl |> TimeConformal).value, tc.value; rtol = 1e-5)
 	@test eltype(convert(TimeConformal{Float32}, tl)) == Float32
+end
+
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "Sign convention: source, observer" begin
+	measures = (DistanceComoving, DistanceTransverseComoving, DistanceAngularDiameter, DistanceLuminosity, DistanceLightTravel, TimeLookback, TimeConformal)
+	models = (CosmologyPlanck(), CosmologicalModel(0.69, 0.29, 0.06), CosmologicalModel(0.69, 0.29, -0.06))
+	for cosmo ∈ models, M ∈ measures
+		for z ∈ (0.1, 1., 4.)
+			x = M(cosmo, Redshift(z)).value
+			@test x > zero(x)
+			@test M(cosmo, Redshift(z), Redshift(0.)).value == x
+			@test isapprox(M(cosmo, ScaleFactor(1 / (1 + z)), ScaleFactor(1.)).value, x; rtol = 1e-12)
+		end
+
+		# a source at a lower redshift than the observer gives a negative value, and equal redshifts give zero
+		x = M(cosmo, Redshift(0.5), Redshift(1.)).value
+		@test x < zero(x)
+		@test iszero(M(cosmo, Redshift(0.7), Redshift(0.7)).value)
+	end
+
+	# measures that are integrals between the two redshifts are antisymmetric
+	for cosmo ∈ models, M ∈ (DistanceComoving, DistanceTransverseComoving, DistanceLightTravel, TimeLookback, TimeConformal)
+		@test isapprox(M(cosmo, Redshift(2.), Redshift(0.5)).value, -M(cosmo, Redshift(0.5), Redshift(2.)).value; rtol = 1e-10)
+	end
+
+	# and additive; the tolerance is that of the integrals of Cosmology.jl (QuadGK, rtol = √eps by default)
+	planck = first(models)
+	for M ∈ (DistanceComoving, DistanceLightTravel, TimeLookback, TimeConformal)
+		@test isapprox(M(planck, Redshift(2.), Redshift(0.5)).value, M(planck, Redshift(2.)).value - M(planck, Redshift(0.5)).value; rtol = 1e-8)
+	end
+end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "Round trips for all measures" begin
+	cosmo = CosmologyPlanck()
+	for M ∈ (DistanceComoving, DistanceTransverseComoving, DistanceLuminosity, DistanceLightTravel, TimeLookback, TimeConformal), z ∈ (1e-3, 0.1, 1., 10., 1000.)
+		@test isapprox(Redshift(M(cosmo, Redshift(z))).value, z; rtol = 1e-4)
+		@test isapprox(Redshift(M(Cosmos.ɄnitSys, cosmo, Redshift(z))).value, z; rtol = 1e-4)
+	end
+end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "Luminosity distance for an observer at z0 ≠ 0" begin
+	models = (CosmologyPlanck(), CosmologicalModel(0.69, 0.29, 0.06), CosmologicalModel(0.69, 0.29, -0.06))
+	for cosmo ∈ models, (z, z0) ∈ ((1., 0.5), (3., 1.), (0.2, 0.1))
+		dL = DistanceLuminosity(cosmo, Redshift(z), Redshift(z0)).value
+		dA = DistanceAngularDiameter(cosmo, Redshift(z), Redshift(z0)).value
+		dM = DistanceTransverseComoving(cosmo, Redshift(z), Redshift(z0)).value
+
+		# reciprocity: dL = (1 + z_rel)² dA, with the relative redshift 1 + z_rel = (1 + z) / (1 + z0)
+		@test isapprox(dL, ((1 + z) / (1 + z0)) ^ 2 * dA; rtol = 1e-12)
+		@test isapprox(dA, dM / (1 + z); rtol = 1e-12)
+	end
+end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "Unit systems of the measures" begin
+	cosmo = CosmologyPlanck()
+	Cosmos.setDefaultCosmology(cosmo)
+	ɄnitSys, UnitSys = Cosmos.ɄnitSys, Cosmos.UnitSys
+	cases = ((DistanceComoving, u"m"), (DistanceTransverseComoving, u"m"), (DistanceAngularDiameter, u"m"), (DistanceLuminosity, u"m"), (DistanceLightTravel, u"m"), (TimeLookback, u"s"), (TimeConformal, u"s"))
+	for (M, unitSI) ∈ cases
+		x = M(cosmo, Redshift(1.))
+		xU = M(ɄnitSys, cosmo, Redshift(1.))
+		@test getUnitSystem(x) === UnitSys
+		@test getUnitSystem(xU) === ɄnitSys
+		@test xU.value isa Float64
+		@test M(UnitSys, cosmo, Redshift(1.)).value === x.value
+		@test isapprox(xU.value, ustrip(unitSI, x.value); rtol = 1e-14)
+		@test isapprox(M(ɄnitSys, cosmo, Redshift(1.), Redshift(0.5)).value, ustrip(unitSI, M(cosmo, Redshift(1.), Redshift(0.5)).value); rtol = 1e-14)
+
+		# a plain number is an S.I. value
+		@test M(cosmo, xU.value).value === xU.value
+		@test isapprox(M(cosmo, xU.value * unitSI).value, x.value; rtol = 1e-14)
+		@test isapprox(Redshift(xU).value, Redshift(x).value; rtol = 1e-12)
+
+		# default cosmology and scale factors
+		@test M(ɄnitSys, Redshift(1.)).value == xU.value
+		@test M(ɄnitSys, cosmo, ScaleFactor(0.5)).value == xU.value
+	end
+
+	# conversions between measures keep the unit system
+	@test getUnitSystem(DistanceComoving(cosmo, Redshift(1.)) |> DistanceLuminosity) === UnitSys
+	@test getUnitSystem(DistanceComoving(ɄnitSys, cosmo, Redshift(1.)) |> DistanceLuminosity) === ɄnitSys
+	@test getUnitSystem(TimeLookback(ɄnitSys, cosmo, Redshift(1.)) |> TimeConformal) === ɄnitSys
+	@test getUnitSystem(DistanceLuminosity{Float32}(DistanceComoving(ɄnitSys, cosmo, Redshift(1.)))) === ɄnitSys
+
+	# element types
+	cosmo32 = CosmologyPlanck(; T = Float32)
+	@test DistanceComoving(ɄnitSys, cosmo32, Redshift(1f0)).value isa Float32
+	@test TimeConformal(cosmo32, 1f17).value isa Float32
+
+	# type stability and allocations of the unitless path
+	@test (@inferred DistanceComoving(ɄnitSys, cosmo, Redshift(1.))) isa DistanceComoving{Float64}
+	@test (@inferred TimeLookback(ɄnitSys, cosmo, Redshift(1.))) isa TimeLookback{Float64}
+	dU = DistanceComoving(ɄnitSys, cosmo, Redshift(1.))
+	@test (@inferred Redshift(dU)) isa Redshift{Float64}
+	countAllocations(d) = @allocated Redshift(d)
+	countAllocations(dU)
+	@test countAllocations(dU) == 0
+
+	# quantities of the wrong dimension are rejected
+	@test_throws MethodError DistanceComoving(cosmo, 1u"s")
+	@test_throws MethodError TimeLookback(cosmo, 1u"m")
+end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "Conversion and promotion of measures" begin
+	cosmo = CosmologyPlanck()
+	cosmo32 = CosmologyPlanck(; T = Float32)
+	d64 = DistanceComoving(cosmo, Redshift(1.))
+	d32 = DistanceComoving(cosmo32, Redshift(1f0))
+
+	# convert(T, d) would not return a T
+	@test_throws MethodError convert(Float32, d64)
+
+	# change of element type, with the model
+	@test DistanceComoving{Float32}(d64) isa DistanceComoving{Float32}
+	@test DistanceComoving{Float32}(d64).value === Float32(d64.value)
+	@test eltype(DistanceComoving{Float32}(d64).cosmology) == Float32
+	@test convert(DistanceComoving{Float32}, d64) isa DistanceComoving{Float32}
+	@test eltype(DistanceLuminosity{Float32}(d64)) == Float32
+	@test eltype(convert(DistanceLuminosity{Float32}, d64)) == Float32
+
+	# nothing is rebuilt if the element type is unchanged
+	@test DistanceComoving{Float64}(d64).cosmology === cosmo
+	@test convert(DistanceComoving{Float64}, d64) === d64
+	@test convert(DistanceComoving, Redshift(1.), cosmo).cosmology === cosmo
+	@test convert(DistanceComoving{Float32}, Redshift(1.), cosmo) isa DistanceComoving{Float32}
+
+	# promotion within a measure type and a unit system
+	promoted = promote(d32, d64)
+	@test typeof(promoted[1]) == typeof(d64)
+	@test promoted[1].value == Float64(d32.value)
+	@test promoted[2] === d64
+	t32, t64 = TimeLookback(cosmo32, Redshift(1f0)), TimeLookback(cosmo, Redshift(1.))
+	@test typeof(promote(t32, t64)[1]) == typeof(t64)
+	dU32, dU64 = DistanceComoving(Cosmos.ɄnitSys, cosmo32, Redshift(1f0)), DistanceComoving(Cosmos.ɄnitSys, cosmo, Redshift(1.))
+	@test typeof(promote(dU32, dU64)[1]) == typeof(dU64)
+
+	# measures in different unit systems neither promote nor convert into each other
+	@test_throws ErrorException promote(dU64, d32)
+	@test_throws ArgumentError convert(typeof(dU64), d64)
 end
 
 

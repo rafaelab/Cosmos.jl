@@ -1,9 +1,7 @@
 # Comparison with Ned Wright's CosmoCalc:
 #   https://www.astro.ucla.edu/~wright/CosmoCalc.html
 #
-# Sign convention: the single-redshift constructors `DistanceX(cosmo, z)` call the conversions with `(0, z)`.
-# The comoving and angular-diameter distances follow Cosmology.jl's (observer, source) order and are positive.
-# The light-travel and luminosity distances are differences `q(0) - q(z)` and are therefore negative.
+# Sign convention: `DistanceX(cosmo, z)` is the distance of a source at `z` for a present-day observer, which is positive.
 #
 # CosmoCalc quotes 4-5 significant digits; volumes only 3 decimals.
 const rtolCosmoCalc = 1e-3
@@ -30,12 +28,12 @@ const rtolCosmoCalcVolume = 2e-3
 	age1 = 12.466 * u"Gyr"
 	age2 = 5.918 * u"Gyr"
 
-	@test isapprox(DistanceLightTravel(cosmo, Redshift(z1)).value, -dlt1; rtol = rtolCosmoCalc)
-	@test isapprox(DistanceLightTravel(cosmo, Redshift(z2)).value, -dlt2; rtol = rtolCosmoCalc)
+	@test isapprox(DistanceLightTravel(cosmo, Redshift(z1)).value, dlt1; rtol = rtolCosmoCalc)
+	@test isapprox(DistanceLightTravel(cosmo, Redshift(z2)).value, dlt2; rtol = rtolCosmoCalc)
 	@test isapprox(DistanceComoving(cosmo, Redshift(z1)).value, dc1; rtol = rtolCosmoCalc)
 	@test isapprox(DistanceComoving(cosmo, Redshift(z2)).value, dc2; rtol = rtolCosmoCalc)
-	@test isapprox(DistanceLuminosity(cosmo, Redshift(z1)).value, -dl1; rtol = rtolCosmoCalc)
-	@test isapprox(DistanceLuminosity(cosmo, Redshift(z2)).value, -dl2; rtol = rtolCosmoCalc)
+	@test isapprox(DistanceLuminosity(cosmo, Redshift(z1)).value, dl1; rtol = rtolCosmoCalc)
+	@test isapprox(DistanceLuminosity(cosmo, Redshift(z2)).value, dl2; rtol = rtolCosmoCalc)
 	@test isapprox(DistanceAngularDiameter(cosmo, Redshift(z1)).value, da1; rtol = rtolCosmoCalc)
 	@test isapprox(DistanceAngularDiameter(cosmo, Redshift(z2)).value, da2; rtol = rtolCosmoCalc)
 	@test isapprox(comovingVolume(cosmo, z1), cv1; rtol = rtolCosmoCalcVolume)
@@ -68,8 +66,8 @@ end
 	@test isOpen(cosmo)
 	@test isapprox(DistanceComoving(cosmo, Redshift(z1)).value, dc1; rtol = rtolCosmoCalc)
 	@test isapprox(DistanceComoving(cosmo, Redshift(z2)).value, dc2; rtol = rtolCosmoCalc)
-	@test isapprox(DistanceLuminosity(cosmo, Redshift(z1)).value, -dl1; rtol = rtolCosmoCalc)
-	@test isapprox(DistanceLuminosity(cosmo, Redshift(z2)).value, -dl2; rtol = rtolCosmoCalc)
+	@test isapprox(DistanceLuminosity(cosmo, Redshift(z1)).value, dl1; rtol = rtolCosmoCalc)
+	@test isapprox(DistanceLuminosity(cosmo, Redshift(z2)).value, dl2; rtol = rtolCosmoCalc)
 	@test isapprox(DistanceAngularDiameter(cosmo, Redshift(z1)).value, da1; rtol = rtolCosmoCalc)
 	@test isapprox(DistanceAngularDiameter(cosmo, Redshift(z2)).value, da2; rtol = rtolCosmoCalc)
 	@test isapprox(comovingVolume(cosmo, z1), cv1; rtol = rtolCosmoCalcVolume)

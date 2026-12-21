@@ -8,21 +8,21 @@ Pragmatic helpers for cosmology that wrap [Cosmology.jl](https://github.com/Juli
 
 ## Features
 
-- `CosmologicalModel` keeps planck-compatible defaults, cached interpolation tables (distance/time ↔ redshift), and guards for optional parameters (e.g., baryons).
+- `CosmologicalModel` keeps planck-compatible defaults, cached interpolation tables (distance/time → redshift), and guards for optional parameters (e.g., baryons).
 - Distance/time wrappers such as `DistanceComoving`, `DistanceLightTravel`, `TimeLookback`, and `TimeConformal` work with `Redshift`/`ScaleFactor` conversions out of the box.
 - Concretely typed conversion tables keep lookups fast, type-stable and allocation-free.
 - `CosmologyPlanck()` seeds the default cosmology, so you can build conversions without wiring up parameters manually.
+- Every measure and background function returns Unitful quantities by default, or plain numbers in S.I. units when it is given the unit system `Cosmos.ɄnitSys` as first argument (see [Units](#units)).
 
 ## Installation
 
-Requires Julia 1.10 or newer.
-On Julia 1.11+:
+Requires Julia 1.11 or newer.
 
 ```julia
 ] add https://github.com/rafaelab/Cosmos.jl
 ```
 
-On Julia 1.10, first run `] add https://github.com/rafaelab/Cosmonstants.jl` (unregistered dependency; Julia 1.10 does not support `[sources]`).
+The unregistered dependencies [Cosmonstants.jl](https://github.com/rafaelab/Cosmonstants.jl) and [UnitToggler.jl](https://github.com/rafaelab/UnitToggler.jl) are fetched automatically, through the `[sources]` section of `Project.toml`.
 
 ## Getting started
 
@@ -41,15 +41,33 @@ All distance/time conversions honour the cosmology stored in the value, so chain
 
 ## Distance & time helpers
 
-Along with the conversion wrappers shown above, you can create a distance from two redshifts or scale factors:
+Along with the conversion wrappers shown above, you can create a distance from two redshifts or scale factors, in the order (source, observer):
 
 ```julia
-z1 = Redshift(2.0)
+z = Redshift(2.0)
 z0 = Redshift(0.1)
-dt = DistanceLightTravel(cosmo, z1, z0)
+dt = DistanceLightTravel(cosmo, z, z0)
 ```
 
-This package pre-builds monotonic interpolations between redshift and any supported measure to keep repeated lookups fast, so repeated `DistanceXXX` constructors reuse cached tables rather than recomputing cosmology integrals.
+`DistanceXXX(cosmo, z)` is the distance of a source at redshift `z` from a present-day observer (`z0 = 0`).
+All measures are positive for a source farther than the observer (`z > z0`), negative for a nearer one, and zero for `z = z0`.
+
+Conversions from redshifts to measures evaluate the integrals of Cosmology.jl directly.
+Conversions from measures to redshifts (`Redshift(d)`, and conversions between measures) use monotonic interpolation tables that each `CosmologicalModel` builds once, so they cost a table lookup.
+
+## Units
+
+By default, distances are `Unitful` quantities in Mpc and times in yr; background functions return customary units (`hubbleParameter` in km s⁻¹ Mpc⁻¹, `ageOfUniverse` in Gyr, `comovingVolume` in Gpc³).
+With the unit system `Cosmos.ɄnitSys` as first argument, the same functions return plain numbers in S.I. units:
+
+```julia
+d = DistanceComoving(Cosmos.ɄnitSys, cosmo, Redshift(1.)) # d.value ≈ 1.04e26, in metres
+t = TimeLookback(Cosmos.ɄnitSys, cosmo, Redshift(1.)) # t.value ≈ 2.48e17, in seconds
+H = hubbleParameter(Cosmos.ɄnitSys, cosmo, 1.) # in s⁻¹
+```
+
+A plain number given as a distance or time is an S.I. value: `DistanceComoving(cosmo, 1e26)` is 10²⁶ m.
+Conversions keep the unit system of the measure (`getUnitSystem(d)`).
 
 ## Tests & docs
 
