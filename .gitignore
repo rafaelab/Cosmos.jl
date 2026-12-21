@@ -1,8 +1,11 @@
 .DS_Store
+.claude
 .vscode
 Manifest.toml
 AGENTS.md
+CLAUDE.md
 docs/build/
+docs/Manifest.toml
 test/plots/*
 */.DS_Store
 */*/.DS_Store
