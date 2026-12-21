@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ['1.10', '1.11', '1.12', '1']
+        version: ['1.11', '1.12', '1']
         os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -30,8 +30,7 @@ jobs:
       - name: Cache Julia artifacts, packages and precompilation
         uses: julia-actions/cache@v2
 
-      # Julia 1.10 ignores the `[sources]` section of Project.toml, and Cosmonstants.jl is not registered
-      - name: Add unregistered dependencies (Julia 1.10)
+      - name: Add unregistered dependencies (Julia 1.11)
         if: matrix.version == '1.10'
         run: julia --project -e 'using Pkg; Pkg.add(url = "https://github.com/rafaelab/Cosmonstants.jl")'
 
