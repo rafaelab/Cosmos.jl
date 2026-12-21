@@ -14,6 +14,7 @@ makedocs(;
 		"Installation" => "installation.md",
 		"Examples" => "examples.md",
 		"API Reference" => "api.md",
+		"Internals" => "internals.md",
 		],
 	doctest = true,
 )

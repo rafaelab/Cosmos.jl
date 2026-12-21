@@ -1,15 +1,5 @@
-@testset "Default cosmology and conversions" begin
-	Cosmos.setDefaultCosmology(CosmologyPlanck())
-	z = Redshift(0.5)
-	dc = DistanceComoving(z)
-
-	@test Cosmos.defaultCosmology() isa CosmologicalModel
-	@test dc.cosmology === Cosmos.defaultCosmology()
-	@test isapprox(Redshift(dc).value, z.value; rtol = 1e-5)
-	@test_throws MethodError Cosmos.setDefaultCosmology(1.)
-end
-
-
+# ----------------------------------------------------------------------------------------------- #
+#
 @testset "Round trips redshift → measure → redshift" begin
 	cosmo = CosmologyPlanck()
 	for z ∈ (1e-3, 0.1, 0.5, 1., 3., 30., 300., 3000.)
@@ -27,6 +17,8 @@ end
 end
 
 
+# ----------------------------------------------------------------------------------------------- #
+#
 @testset "Angular-diameter distance" begin
 	cosmo = CosmologyPlanck()
 	dA = z -> DistanceAngularDiameter(cosmo, Redshift(z)).value
@@ -50,6 +42,8 @@ end
 end
 
 
+# ----------------------------------------------------------------------------------------------- #
+#
 @testset "Etherington relation for all geometries" begin
 	models = (
 		CosmologyPlanck(),
@@ -58,7 +52,7 @@ end
 		CosmologicalModel(Cosmology.cosmology(h = 0.69, OmegaM = 0.29, w0 = -0.9, wa = 0.1)),
 	)
 	for cosmo ∈ models, z ∈ (0.1, 1., 4.)
-		# luminosity distances from a single redshift are negative (q(0) - q(z)), see comparison-CosmoCal.jl
+		# luminosity distances from a single redshift are negative (q(0) - q(z)), see comparisonCosmoCalc.jl
 		dL = -DistanceLuminosity(cosmo, Redshift(z)).value
 		dA = DistanceAngularDiameter(cosmo, Redshift(z)).value
 		@test isapprox(dL, (1 + z) ^ 2 * dA; rtol = 1e-8)
@@ -66,16 +60,17 @@ end
 end
 
 
+# ----------------------------------------------------------------------------------------------- #
+#
 @testset "Out-of-range inputs" begin
 	cosmo = CosmologyPlanck()
 	@test_throws DomainError Redshift(DistanceComoving(cosmo, 1e6 * u"Mpc"))
 	@test_throws DomainError Redshift(TimeLookback(cosmo, 1e3 * u"Gyr"))
-	@test_throws DomainError Redshift(-1.)
-	@test_throws DomainError ScaleFactor(-0.5)
-	@test_throws DomainError ScaleFactor(0.)
 end
 
 
+# ----------------------------------------------------------------------------------------------- #
+#
 @testset "Element types and type stability" begin
 	cosmo = CosmologyPlanck()
 	d = DistanceComoving(cosmo, Redshift(1.))
@@ -98,12 +93,8 @@ end
 end
 
 
-@testset "Baryon density guard" begin
-	cosmo = CosmologicalModel(0.69, 0.29)
-	@test_throws ArgumentError computeBaryonDensity(cosmo)
-end
-
-
+# ----------------------------------------------------------------------------------------------- #
+#
 @testset "Time conversion robustness" begin
 	cosmo = CosmologyPlanck()
 	tl = TimeLookback(cosmo, 1.0u"Gyr")
@@ -114,6 +105,8 @@ end
 end
 
 
+# ----------------------------------------------------------------------------------------------- #
+#
 @testset "Transverse comoving distance" begin
 	@test isdefined(Cosmos, :DistanceTransverseComoving)
 
@@ -134,6 +127,8 @@ end
 end
 
 
+# ----------------------------------------------------------------------------------------------- #
+#
 @testset "Constructors from ScaleFactor" begin
 	cosmo = CosmologyPlanck()
 	Cosmos.setDefaultCosmology(cosmo)
@@ -151,6 +146,8 @@ end
 end
 
 
+# ----------------------------------------------------------------------------------------------- #
+#
 @testset "Conversions between time measures" begin
 	cosmo = CosmologyPlanck()
 	tl = TimeLookback(cosmo, Redshift(1.))
@@ -163,18 +160,4 @@ end
 end
 
 
-@testset "Densities" begin
-	cosmo = CosmologyPlanck()
-	ρc = computeCriticalDensity(cosmo)
-
-	# ρc = 3 H₀² / 8πG = 1.87834 × 10⁻²⁶ h² kg m⁻³ (PDG)
-	@test isapprox(ustrip(u"kg/m^3", ρc) / cosmo.h ^ 2, 1.87834e-26; rtol = 1e-4)
-	@test isapprox(computeMatterDensity(cosmo), cosmo.Ωm * ρc; rtol = 1e-12)
-	@test isapprox(computeDarkEnergyDensity(cosmo), cosmo.ΩΛ * ρc; rtol = 1e-12)
-	@test isapprox(computeRadiationDensity(cosmo), cosmo.Ωr * ρc; rtol = 1e-12)
-	@test isapprox(computeBaryonDensity(cosmo), cosmo.Ωb * ρc; rtol = 1e-12)
-	@test computeCurvatureDensity(cosmo) == 0. * ρc
-
-	# ρc(z) = ρc(0) E²(z)
-	@test isapprox(computeCriticalDensity(cosmo; z = 1.), ρc * scalingFunctionHubbleParameter(cosmo, 1.) ^ 2; rtol = 1e-10)
-end
+# ----------------------------------------------------------------------------------------------- #

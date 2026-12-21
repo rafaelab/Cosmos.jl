@@ -1,110 +1,108 @@
-# ----------------------------------------------------------------------------------------------- #
-#
-@doc """
-	UnitInterpolation{I, U, T}
+###################################################################################################
+#                     forward conversions: from redshift to distance and time                     #
+###################################################################################################
 
-Callable struct pairing a monotonic interpolation object with a Unitful unit for input normalisation.
-Calling with a bare `Real` forwards the value directly to the interpolation (must already be expressed in `unit`).
-Calling with a `Unitful.Quantity` first converts to `unit`, strips, then forwards.
-Inputs outside the tabulated range `[lower, upper]` throw a `DomainError` instead of extrapolating.
 
-# Members
-- `interp` [`I`]: the underlying monotonic interpolation object
-- `unit` [`U`]: Unitful unit used to normalise `Quantity` inputs (e.g. `u"m"`, `u"s"`)
-- `lower` [`T`]: smallest tabulated input value (in `unit`)
-- `upper` [`T`]: largest tabulated input value (in `unit`)
+const _inputForwardConversion = """
+It is computed with `Cosmology.jl` at each call (no tabulation), and called by the constructors of the measure types (see [`Cosmos.AbstractDistanceMeasure`](@ref) and [`Cosmos.AbstractTimeMeasure`](@ref)), which convert the result to the element type of the model.
+The two-redshift functions of Cosmology.jl take `(cosmo, z₁, z₂)`, with `z₁` the observer and `z₂` the source; the forward conversions pass `(z2, z1)` in that same order, except where a difference of one-redshift quantities `q(z2) - q(z1)` is taken.
+
+# Input
+- `cosmo` [`AbstractCosmology`]: the underlying `Cosmology.jl` object
+- `z2`, `z1` [`Real`]: the redshifts
 """
-struct UnitInterpolation{I, U, T <: Real}
-	interp::I
-	unit::U
-	lower::T
-	upper::T
-end
-
-UnitInterpolation(xs::Vector{T}, ys::Vector{T}, unit) where {T <: Real} = begin
-	p = sortperm(xs)
-	return UnitInterpolation(interpolate(xs[p], ys[p], SteffenMonotonicInterpolation()), unit, xs[p[1]], xs[p[end]])
-end
-
-@inline (w::UnitInterpolation)(x::Real) = begin
-	w.lower ≤ x ≤ w.upper || throwOutOfRange(w, x)
-	return w.interp(x)
-end
-
-@inline (w::UnitInterpolation)(x::Unitful.Quantity) = w(ustrip(uconvert(w.unit, x)))
-
-@noinline function throwOutOfRange(w::UnitInterpolation, x::Real)
-	throw(DomainError(x, "Value outside the tabulated range [$(w.lower), $(w.upper)] $(w.unit). Either no redshift corresponds to it (e.g. angular-diameter distances above their maximum), or the redshift samples (keyword `z` of `CosmologicalModel`) do not cover it."))
-	return nothing
-end
 
 
-# ----------------------------------------------------------------------------------------------- #
-#
 @doc """
-	RedshiftConversion{T, C, F}
+	_redshiftToComovingDistance(cosmo, z2, z1)
 
-Callable struct encoding one redshift-to-observable conversion.
-Storing the specific Cosmology.jl function as the concrete type parameter `F` avoids heap-allocated closures and enables full inlining.
-
-# Members
-- `cosmo` [`C`]: the underlying `AbstractCosmology` object
-- `f` [`F`]: a top-level function `(cosmo, z2, z1) -> observable`
+Line-of-sight comoving distance, `Cosmology.comoving_radial_dist(cosmo, z2, z1)`.
+$(_inputForwardConversion)
+# Output
+- `Length`: the distance
 """
-struct RedshiftConversion{T <: Real, C <: AbstractCosmology, F}
-	cosmo::C
-	f::F
-end
-
-RedshiftConversion{T}(cosmo::C, f::F) where {T <: Real, C <: AbstractCosmology, F} = RedshiftConversion{T, C, F}(cosmo, f)
-
-
-@inline (w::RedshiftConversion{T, C, F})(z2::Real, z1::Real) where {T, C, F} = T(w.f(w.cosmo, z2, z1))
-
-
-# The two-redshift functions of Cosmology.jl take `(cosmo, z₁, z₂)`, with `z₁` the observer and `z₂` the source.
-# The wrappers below forward `(z2, z1)` in that same order, except where a difference of one-redshift quantities is taken.
 @inline _redshiftToComovingDistance(cosmo, z2::Real, z1::Real) = Cosmology.comoving_radial_dist(cosmo, z2, z1)
-@inline _redshiftToLuminosityDistance(cosmo, z2::Real, z1::Real) = Cosmology.luminosity_dist(cosmo, z2) - Cosmology.luminosity_dist(cosmo, z1)
-@inline _redshiftToTransverseComovingDistance(cosmo, z2::Real, z1::Real) = Cosmology.comoving_transverse_dist(cosmo, z2, z1)
-@inline _redshiftToAngularDiameterDistance(cosmo, z2::Real, z1::Real) = Cosmology.angular_diameter_dist(cosmo, z2, z1)
-@inline _redshiftToLookbackTime(cosmo, z2::Real, z1::Real) = Cosmology.lookback_time(cosmo, z2) - Cosmology.lookback_time(cosmo, z1)
-@inline _redshiftToConformalTime(cosmo, z2::Real, z1::Real) = Cosmology.comoving_radial_dist(cosmo, z2, z1) / SpeedOfLightInVacuum |> u"yr"
+
+
+@doc """
+	_redshiftToLightTravelDistance(cosmo, z2, z1)
+
+Light-travel distance, the difference of lookback times `Cosmology.lookback_time(cosmo, z2) - Cosmology.lookback_time(cosmo, z1)` multiplied by the speed of light.
+$(_inputForwardConversion)
+# Output
+- `Length`: the distance, in Mpc
+"""
 @inline _redshiftToLightTravelDistance(cosmo, z2::Real, z1::Real) = (Cosmology.lookback_time(cosmo, z2) - Cosmology.lookback_time(cosmo, z1)) * SpeedOfLightInVacuum |> u"Mpc"
 
 
-# ----------------------------------------------------------------------------------------------- #
-#
 @doc """
-	ConversionsFromRedshift{T, C}
+	_redshiftToLuminosityDistance(cosmo, z2, z1)
 
-Concrete container for the redshift-to-observable conversions of a `CosmologicalModel`.
-Each field is a `RedshiftConversion` called as `(z2, z1) -> observable`.
-
-# Members
-- `comoving`, `lightTravel`, `luminosity`, `transverseComoving`, `angularDiameter` [`RedshiftConversion`]: distance conversions
-- `lookback`, `conformal` [`RedshiftConversion`]: time conversions
+Difference of luminosity distances, `Cosmology.luminosity_dist(cosmo, z2) - Cosmology.luminosity_dist(cosmo, z1)`.
+It is the luminosity distance of a source at `z2` only if `z1 = 0`.
+$(_inputForwardConversion)
+# Output
+- `Length`: the distance
 """
-struct ConversionsFromRedshift{T <: Real, C <: AbstractCosmology}
-	comoving::RedshiftConversion{T, C, typeof(_redshiftToComovingDistance)}
-	lightTravel::RedshiftConversion{T, C, typeof(_redshiftToLightTravelDistance)}
-	luminosity::RedshiftConversion{T, C, typeof(_redshiftToLuminosityDistance)}
-	transverseComoving::RedshiftConversion{T, C, typeof(_redshiftToTransverseComovingDistance)}
-	angularDiameter::RedshiftConversion{T, C, typeof(_redshiftToAngularDiameterDistance)}
-	lookback::RedshiftConversion{T, C, typeof(_redshiftToLookbackTime)}
-	conformal::RedshiftConversion{T, C, typeof(_redshiftToConformalTime)}
-end
+@inline _redshiftToLuminosityDistance(cosmo, z2::Real, z1::Real) = Cosmology.luminosity_dist(cosmo, z2) - Cosmology.luminosity_dist(cosmo, z1)
 
 
-# ----------------------------------------------------------------------------------------------- #
-#
+@doc """
+	_redshiftToTransverseComovingDistance(cosmo, z2, z1)
+
+Transverse comoving distance, `Cosmology.comoving_transverse_dist(cosmo, z2, z1)`.
+$(_inputForwardConversion)
+# Output
+- `Length`: the distance
+"""
+@inline _redshiftToTransverseComovingDistance(cosmo, z2::Real, z1::Real) = Cosmology.comoving_transverse_dist(cosmo, z2, z1)
+
+
+@doc """
+	_redshiftToAngularDiameterDistance(cosmo, z2, z1)
+
+Angular-diameter distance, `Cosmology.angular_diameter_dist(cosmo, z2, z1)`.
+$(_inputForwardConversion)
+# Output
+- `Length`: the distance
+"""
+@inline _redshiftToAngularDiameterDistance(cosmo, z2::Real, z1::Real) = Cosmology.angular_diameter_dist(cosmo, z2, z1)
+
+
+@doc """
+	_redshiftToLookbackTime(cosmo, z2, z1)
+
+Difference of lookback times, `Cosmology.lookback_time(cosmo, z2) - Cosmology.lookback_time(cosmo, z1)`.
+$(_inputForwardConversion)
+# Output
+- `Time`: the time
+"""
+@inline _redshiftToLookbackTime(cosmo, z2::Real, z1::Real) = Cosmology.lookback_time(cosmo, z2) - Cosmology.lookback_time(cosmo, z1)
+
+
+@doc """
+	_redshiftToConformalTime(cosmo, z2, z1)
+
+Conformal time, the comoving distance `Cosmology.comoving_radial_dist(cosmo, z2, z1)` divided by the speed of light.
+$(_inputForwardConversion)
+# Output
+- `Time`: the time, in yr
+"""
+@inline _redshiftToConformalTime(cosmo, z2::Real, z1::Real) = Cosmology.comoving_radial_dist(cosmo, z2, z1) / SpeedOfLightInVacuum |> u"yr"
+
+
+###################################################################################################
+#                     inverse conversions: from distance and time to redshift                     #
+###################################################################################################
+
+
 @doc """
 	ConversionsToRedshift{I, T}
 
 Concrete container for the observable-to-redshift interpolations of a `CosmologicalModel`.
 Distances are tabulated in metres and times in seconds.
 
-# Members
+# Fields
 - `comoving`, `lightTravel`, `luminosity`, `transverseComoving`, `angularDiameter` [`UnitInterpolation`]: distance-to-redshift interpolations
 - `lookback`, `conformal` [`UnitInterpolation`]: time-to-redshift interpolations
 """
@@ -117,6 +115,14 @@ struct ConversionsToRedshift{I, T <: Real}
 	lookback::UnitInterpolation{I, typeof(u"s"), T}
 	conformal::UnitInterpolation{I, typeof(u"s"), T}
 end
+
+
+@doc """
+	_interpolationType(toRedshift)
+
+Type `I` of the interpolation objects stored in a `ConversionsToRedshift{I, T}`, used as the third parameter of `CosmologicalModel`.
+"""
+@inline _interpolationType(::ConversionsToRedshift{I}) where {I} = I
 
 
 # ----------------------------------------------------------------------------------------------- #
@@ -140,21 +146,6 @@ function prepareRedshiftSamples(::Type{T}) where {T <: Real}
 	zNearZero = exp10.(range(T(-6), log10(T(0.02)); length = 30))
 	z = vcat(expm1.(xNegative), expm1.(xPositive), zNearZero, -zNearZero)
 	return sort!(unique!(z))
-end
-
-
-# ----------------------------------------------------------------------------------------------- #
-#
-function conversionsFromRedshift(cosmo::C, ::Type{T}) where {C <: AbstractCosmology, T <: Real}
-	return ConversionsFromRedshift{T, C}(
-		RedshiftConversion{T}(cosmo, _redshiftToComovingDistance),
-		RedshiftConversion{T}(cosmo, _redshiftToLightTravelDistance),
-		RedshiftConversion{T}(cosmo, _redshiftToLuminosityDistance),
-		RedshiftConversion{T}(cosmo, _redshiftToTransverseComovingDistance),
-		RedshiftConversion{T}(cosmo, _redshiftToAngularDiameterDistance),
-		RedshiftConversion{T}(cosmo, _redshiftToLookbackTime),
-		RedshiftConversion{T}(cosmo, _redshiftToConformalTime),
-	)
 end
 
 

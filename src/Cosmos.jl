@@ -1,25 +1,5 @@
 module Cosmos
 
-export 
-	scaleFactor,
-	ageOfUniverse,
-	hubbleConstant,
-	hubbleDistance,
-	hubbleTime,
-	hubbleParameter,
-	scalingFunctionHubbleParameter,
-	comovingVolume,
-	comovingVolumeElement,
-	comovingElement,
-	# calculateDensityNeutrinos,
-	computeCriticalDensity,
-	computeMatterDensity,
-	computeDarkEnergyDensity,
-	computeCurvatureDensity,
-	computeRadiationDensity,
-	computeBaryonDensity
-
-
 using Interpolations
 using Printf
 using Reexport
@@ -40,22 +20,19 @@ import Unitful:
 	𝐋,
 	𝐓,
 	Length,
-	Temperature,
-	Time,
-	LengthUnits,
-	TemperatureUnits,
-	TimeUnits
-
+	Time
 
 
 include("common.jl")
-include("helper.jl")
+include("cosmologyExtensions.jl")
 include("redshift.jl")
+include("interpolation.jl")
+include("redshiftConversions.jl")
 include("cosmologicalModel.jl")
 include("defaultCosmology.jl")
-include("cosmology.jl")
-include("distanceTime.jl")
+include("background.jl")
 include("densities.jl")
+include("distanceTime.jl")
 include("io.jl")
 
 setDefaultCosmology(CosmologyPlanck())
