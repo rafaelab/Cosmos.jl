@@ -1,6 +1,6 @@
 # ----------------------------------------------------------------------------------------------- #
 #
-# compiles the common calls (Float64 models, both unit systems) when the package is precompiled, to reduce the latency of their first call
+# compiles the common calls (Float64 models, with and without tables, both unit systems) when the package is precompiled, to reduce the latency of their first call
 @setup_workload begin
 	distances = (DistanceComoving, DistanceTransverseComoving, DistanceAngularDiameter, DistanceLuminosity, DistanceLightTravel)
 	times = (TimeLookback, TimeConformal)
@@ -9,15 +9,14 @@
 
 	@compile_workload begin
 		cosmo = CosmologyPlanck()
+		cosmoTabulated = CosmologyPlanck(; tabulateData = true)
 		z = Redshift(1.)
 		z0 = Redshift(0.5)
 		for U ∈ (ɄnitSys, UnitSys)
-			for family ∈ (distances, times), M ∈ family
-				x = M(U, cosmo, z)
-				M(U, cosmo, z, z0)
-				M(U, cosmo, z, ConversionInterpolation())
+			for model ∈ (cosmo, cosmoTabulated), family ∈ (distances, times), M ∈ family
+				x = M(U, model, z)
+				M(U, model, z, z0)
 				Redshift(x)
-				Redshift(x, ConversionQuadrature())
 				ScaleFactor(x)
 				(first(family) === M ? last(family) : first(family))(x)
 			end

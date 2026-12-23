@@ -197,11 +197,20 @@ end
 	@test CosmologicalModel{Float64}(planckF64) === planckF64
 	@test convert(CosmologicalModel{Float64}, planckF64) === planckF64
 
-	# the tables are recomputed in the new type
-	@test eltype(planckF32.tables.χ.knots) == Float32
+	# untabulated by default, and the tables are recomputed in the new type with the same range
+	@test planckF64.tables === nothing
+	@test planckF32.tables === nothing
+	@test CosmologicalModel(0.69, 0.29).tables === nothing
+	tabulated64 = CosmologyPlanck(; tabulateData = true, tabulationRange = (-0.5, 100))
+	tabulated32 = CosmologicalModel{Float32}(tabulated64)
+	@test tabulated32.tables isa Cosmos.TablesModel{Float32}
+	@test eltype(tabulated32.tables.χ.knots) == Float32
+	@test (tabulated32.tables.zMin, tabulated32.tables.zMax) == (-0.5f0, 100f0)
+	@test (tabulated64.tables.zMin, tabulated64.tables.zMax) == (-0.5, 100.)
+	@test CosmologyPlanck(; tabulateData = true).tables.zMax == 10_000
 	widened = CosmologicalModel{Float64}(planckF32)
 	@test isapprox(computeAgeOfUniverse(widened), computeAgeOfUniverse(planckF64); rtol = 1e-6)
-	for table ∈ (planckF32.tables.χ, planckF32.tables.τ)
+	for table ∈ (tabulated32.tables.χ, tabulated32.tables.τ)
 		@test issorted(table.knots; lt = ≤)
 		# the knots are redshifts, so the values may coincide in Float32 (lookback times close to the age)
 		@test issorted(table.values)
@@ -218,6 +227,19 @@ end
 	# the element type changes only through the constructor
 	@test_throws MethodError convert(Float32, planckF64)
 	@test_throws MethodError convert(typeof(planckF32), planckF64)
+end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "Tabulation range" begin
+	for range ∈ ((-1, 10), (-2, 10), (0.1, 10), (0, 0), (0, -1), (0, Inf), (NaN, 10))
+		@test_throws DomainError CosmologyPlanck(; tabulateData = true, tabulationRange = range)
+		@test_throws DomainError CosmologicalModel(0.69, 0.29; tabulateData = true, tabulationRange = range)
+		# the range is validated only when tabulating
+		@test CosmologyPlanck(; tabulationRange = range).tables === nothing
+	end
+	@test CosmologicalModel(0.69, 0.29; tabulateData = true, tabulationRange = (-0.9, 1e-3)).tables.zMin == -0.9
 end
 
 

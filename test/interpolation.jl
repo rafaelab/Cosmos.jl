@@ -37,10 +37,15 @@ end
 # ----------------------------------------------------------------------------------------------- #
 #
 @testset "Tables: range checks" begin
-	f = Cosmos.InterpolationHermite([0., log(2.), log(3.)], [0., 1., 4.], [0., 2., 4.])
-	@test Cosmos._tabulatedAt(f, 1.) == f(log(2.))
-	@test Cosmos._tabulatedAt(f, 0.) == 0.
-	@test_throws DomainError Cosmos._tabulatedAt(f, 2.1)
-	@test_throws DomainError Cosmos._tabulatedAt(f, -0.1)
-	@test_throws DomainError Cosmos._tabulatedAt(f, NaN)
+	tables = CosmologyPlanck(; tabulateData = true, tabulationRange = (0, 2)).tables
+	for key ∈ (Val(:comoving), Val(:lookback))
+		table = Cosmos._getTable(tables, key)
+		@test Cosmos._tabulatedAt(tables, key, 1.) == table(log(2.))
+		@test Cosmos._tabulatedAt(tables, key, 0.) == 0.
+		@test Cosmos._tabulatedAt(tables, key, 2.) == table(log(3.))
+		@test_throws DomainError Cosmos._tabulatedAt(tables, key, 2.1)
+		@test_throws DomainError Cosmos._tabulatedAt(tables, key, -0.1)
+		@test_throws DomainError Cosmos._tabulatedAt(tables, key, NaN)
+	end
+	@test (tables.zMin, tables.zMax) == (0., 2.)
 end

@@ -16,14 +16,16 @@ export
 # ----------------------------------------------------------------------------------------------- #
 #
 @doc raw"""
-	CosmologicalModel(h, Ωm, Ωk = 0; Tcmb = ɄnitSys.T_CMB, Nν = 3.04, Ωb = nothing, backgroundModel = BackgroundFLRW(), darkEnergyModel = DarkEnergyLambda(), darkMatterModel = DarkMatterCold(), integrator = QuadGKJL())
+	CosmologicalModel(h, Ωm, Ωk = 0; Tcmb = ɄnitSys.T_CMB, Nν = 3.04, Ωb = nothing, backgroundModel = BackgroundFLRW(), darkEnergyModel = DarkEnergyLambda(), darkMatterModel = DarkMatterCold(), tabulateData = false, tabulationRange = (0, 10_000), integrator = QuadGKJL())
 	CosmologicalModel(h, Ωm, Ωk, Ωr; kwargs...)
 	CosmologicalModel{T}(h, Ωm, Ωk = 0; kwargs...)
 	CosmologicalModel{T}(h, Ωm, Ωk, Ωr; kwargs...)
 	CosmologicalModel{T}(h, Ωm, Ωk, Ωr, Tcmb, Nν; kwargs...)
 	CosmologicalModel{T}(model; integrator = QuadGKJL())
 
-Cosmological model of a homogeneous and isotropic universe: its parameters, the background that turns them into the expansion rate ``E(a) = H(a) / H_0`` as a function of the scale factor ``a = 1 / (1 + z)`` (see [`Cosmos.AbstractBackground`](@ref)), and tables of the dimensionless comoving distance and lookback time for ``0 \le z \le 10^4``, at fixed redshift samples (see `Cosmos._defaultRedshiftSamples`), from which every distance and time measure follows, in both directions (see [`Cosmos.TablesModel`](@ref) and [`ConversionInterpolation`](@ref)).
+Cosmological model of a homogeneous and isotropic universe: its parameters, the background that turns them into the expansion rate ``E(a) = H(a) / H_0`` as a function of the scale factor ``a = 1 / (1 + z)`` (see [`Cosmos.AbstractBackground`](@ref)), and, optionally, tables of the dimensionless comoving distance and lookback time (see [`Cosmos.TablesModel`](@ref)).
+By default, every distance and time measure is computed from redshifts, and redshifts from measures, with the integrals of the expansion rate, evaluated once per conversion (see `Cosmos._convertRedshiftToMeasure` and `Cosmos._convertMeasureToRedshift`).
+With the keyword `tabulateData = true`, the model is built with the tables, over the redshifts of the keyword `tabulationRange` (by default ``0 \le z \le 10^4``, at fixed redshift samples, see `Cosmos._redshiftSamples`), and every conversion interpolates them instead, in both directions: faster, less accurate, and only within the tables.
 It also stores the baryon density parameter, and the CMB temperature and the number of neutrino species from which the radiation density parameter was computed, when they are known.
 It is a mutable struct with constant fields: immutable in practice, but the distance and time measures, which store their model, hold a reference to it instead of a copy of all its fields and tables.
 It is a scalar in broadcasting.
@@ -38,17 +40,17 @@ There is no argument `ΩΛ`: the closure relation ``E(a = 1) = 1`` of the backgr
 
 In `CosmologicalModel(h, Ωm)` and `CosmologicalModel(h, Ωm, Ωk)`, the radiation density parameter follows from the keywords `Tcmb` and `Nν`, for photons and massless neutrinos (see [`Cosmos.computeRadiationDensityParameter`](@ref)), and both are stored in the model.
 `CosmologicalModel(h, Ωm, Ωk, Ωr)` does not accept `Tcmb` and `Nν`, and the model stores `nothing` for them; its other keywords are those of `CosmologicalModel(h, Ωm)`, and `kwargs...` stands for them.
-The integrals of the tables are computed with Integrals.jl, with the algorithm given by the keyword `integrator`, which is not stored in the model.
-The tables need ``E^2 > 0`` only for ``z \ge 0``, so that models that recollapse in the future (e.g. `CosmologicalModel(0.7, 2.0, -1.0, 0.0)`), with ``\Omega_\Lambda < 0``, or without a Big Bang (de Sitter, `CosmologicalModel(0.7, 0, 0, 0)`) can be built; [`computeAgeOfUniverse`](@ref) throws for the latter, whose age diverges.
+The integrals of the tables are computed with Integrals.jl, with the algorithm given by the keyword `integrator`, which is not stored in the model and is not used without tables.
+The constructor evaluates ``E`` only to build the tables, with `tabulateData = true`, which need ``E^2 > 0`` only over their range (``0 \le z \le 10^4`` by default), so that models that recollapse in the future (e.g. `CosmologicalModel(0.7, 2.0, -1.0, 0.0)`), with ``\Omega_\Lambda < 0``, or without a Big Bang (de Sitter, `CosmologicalModel(0.7, 0, 0, 0)`) can be built; [`computeAgeOfUniverse`](@ref) throws for the latter, whose age diverges.
 
 The element type `T` is that of all the parameters.
 `CosmologicalModel(h, Ωm, …)` uses the floating-point type of the promoted parameters, including `w0` and `wa` of a `DarkEnergyCPL` (through `eltype(darkEnergyModel)`); the radiation density parameter computed from `Tcmb` and `Nν` does not enter it.
 `CosmologicalModel{T}(h, Ωm, …)` converts the parameters to `T` before they are checked.
 Every constructor ends in `CosmologicalModel{T}(h, Ωm, Ωk, Ωr, Tcmb, Nν)`, which takes the CMB temperature (in kelvin) and the number of neutrino species from which `Ωr` was computed, or `nothing` for both; it does not check that they are consistent with `Ωr`.
-It validates the parameters, derives `ΩΛ` from the closure relation of the background (see [`Cosmos._darkEnergyDensityParameter`](@ref)), builds the tables from a named tuple of the parameters of the expansion rate (see [`Cosmos._buildTables`](@ref)), so that they are complete before the model and all fields are constant, and fixes the geometry from the sign of `Ωk` (see [`Cosmos._geometryFromCurvature`](@ref)).
+It validates the parameters, derives `ΩΛ` from the closure relation of the background (see [`Cosmos._darkEnergyDensityParameter`](@ref)), builds the tables, with `tabulateData = true`, from a named tuple of the parameters of the expansion rate (see [`Cosmos._buildTables`](@ref)), so that they are complete before the model and all fields are constant, and fixes the geometry from the sign of `Ωk` (see [`Cosmos._geometryFromCurvature`](@ref)).
 Construction is therefore not type-stable: its return type depends on the sign of `Ωk`, the price of deciding [`isFlat`](@ref), [`isOpen`](@ref) and [`isClosed`](@ref) at compile time.
 
-`CosmologicalModel{T}(model)` rebuilds the model in `T`, recomputing its tables, and keeps its traits, its dark energy, `Ωb`, `Tcmb` and `Nν`; it returns `model` itself if its element type is already `T`.
+`CosmologicalModel{T}(model)` rebuilds the model in `T`, recomputing its tables, if it has them, over the range of redshifts of its tables converted to `T`, and keeps its traits, its dark energy, `Ωb`, `Tcmb` and `Nν`; it returns `model` itself if its element type is already `T`.
 `ΩΛ` is derived again in `T`, which keeps ``E(0) = 1`` exact for [`BackgroundFLRW`](@ref).
 The element type of a model changes only through this constructor: `convert(M, model)` returns `model` if it is already an `M`, and throws a `MethodError` otherwise.
 
@@ -62,7 +64,7 @@ The element type of a model changes only through this constructor: `convert(M, m
 - `Ωb` [`Maybe{T}`]: the baryon density parameter, or `nothing` if it was not given
 - `Tcmb` [`Maybe{T}`]: the CMB temperature at present time, in kelvin, from which `Ωr` was computed, or `nothing` if `Ωr` was given
 - `Nν` [`Maybe{T}`]: the effective number of neutrino species from which `Ωr` was computed, or `nothing` if `Ωr` was given
-- `tables` [`TablesModel{T}`]: the tables of the dimensionless comoving distance and lookback time, and the increasing branch of each measure (see [`Cosmos.TablesModel`](@ref))
+- `tables` [`Maybe{TablesModel{T}}`]: the tables of the dimensionless comoving distance and lookback time, and the increasing branch of each measure (see [`Cosmos.TablesModel`](@ref)), or `nothing` if the model was built without `tabulateData`
 
 # Parameters
 - `T`: element type, a concrete type, that of all the parameters
@@ -86,7 +88,9 @@ The element type of a model changes only through this constructor: `convert(M, m
 - `backgroundModel` [`AbstractBackground`]: the background, `BackgroundFLRW()` or `BackgroundDGP()` (default `BackgroundFLRW()`)
 - `darkEnergyModel` [`AbstractDarkEnergy`]: the dark energy, `DarkEnergyLambda()` or `DarkEnergyCPL(w0, wa)`, with its parameters converted to `T` (default `DarkEnergyLambda()`, the only one allowed with `BackgroundDGP()`)
 - `darkMatterModel` [`AbstractDarkMatter`]: the kind of dark matter, `DarkMatterCold()`, `DarkMatterWarm()` or `DarkMatterHot()`, which does not change the expansion rate (default `DarkMatterCold()`)
-- `integrator` [`SciMLBase.AbstractIntegralAlgorithm`]: the algorithm of Integrals.jl for the integrals of the tables (default `QuadGKJL()`); `CosmologicalModel{T}(model)` uses it unless the model is already in `T`
+- `tabulateData` [`Bool`]: whether to build the tables, from which every conversion between redshifts and measures is then interpolated instead of integrated (default `false`)
+- `tabulationRange` [`Tuple{Real, Real}`]: the range of redshifts `(zMin, zMax)` of the tables, converted to `T`, with ``-1 < z_\text{min} \le 0 < z_\text{max} < \infty``; used only with `tabulateData = true` (default `(0, 10_000)`)
+- `integrator` [`SciMLBase.AbstractIntegralAlgorithm`]: the algorithm of Integrals.jl for the integrals of the tables, used only with `tabulateData = true` (default `QuadGKJL()`); `CosmologicalModel{T}(model)` uses it for the tables of a tabulated model unless the model is already in `T`
 
 # Exceptions
 - `ArgumentError` from `CosmologicalModel{T}` if `T` is not a concrete type
@@ -94,6 +98,7 @@ The element type of a model changes only through this constructor: `convert(M, m
 - `DomainError` from `CosmologicalModel(h, Ωm)` and `CosmologicalModel(h, Ωm, Ωk)` if `Tcmb` or `Nν` is not finite and non-negative
 - `DomainError` if `Ωb`, converted to `T`, is not finite and non-negative, and `ArgumentError` if it exceeds `Ωm`, since baryons are part of the matter
 - `ArgumentError` with `BackgroundDGP()` if `darkEnergyModel` is not `DarkEnergyLambda()`, and `DomainError` if `Ωk ≥ 1` or `Ωm + Ωr + Ωk > 1` (see [`Cosmos._darkEnergyDensityParameter`](@ref))
+- `DomainError` with `tabulateData = true` if `tabulationRange`, converted to `T`, does not satisfy ``-1 < z_\text{min} \le 0 < z_\text{max} < \infty`` (including `NaN`)
 - `DomainError` (from `sqrt`) if ``E^2 < 0`` at a redshift of the tables
 - `ErrorException` if an integral of the tables does not converge (see `Cosmos._integrate`)
 
@@ -110,6 +115,7 @@ model4 = CosmologicalModel(h, Ωm; darkEnergyModel = DarkEnergyCPL(-0.9, 0.1)) #
 model5 = CosmologicalModel(h, Ωm; backgroundModel = BackgroundDGP()) # flat DGP braneworld, without dark energy
 model6 = CosmologicalModel{Float32}(model1) # the same model in single precision
 model7 = CosmologicalModel(h, Ωm; darkMatterModel = DarkMatterWarm()) # the expansion of model1, with the trait DarkMatterWarm
+model8 = CosmologicalModel(h, Ωm; tabulateData = true, tabulationRange = (-0.5, 1e5)) # model1 with tables for -0.5 ≤ z ≤ 10⁵
 ```
 
 # Reference
@@ -133,9 +139,9 @@ mutable struct CosmologicalModel{T <: Real, B <: AbstractBackground, G <: Abstra
 	const Ωb::Maybe{T}
 	const Tcmb::Maybe{T}
 	const Nν::Maybe{T}
-	const tables::TablesModel{T}
+	const tables::Maybe{TablesModel{T}}
 
-	CosmologicalModel{T}(h::Real, Ωm::Real, Ωk::Real, Ωr::Real, Tcmb::Maybe{Real}, Nν::Maybe{Real}; Ωb::Maybe{Real} = nothing, backgroundModel::AbstractBackground = BackgroundFLRW(), darkEnergyModel::AbstractDarkEnergy = DarkEnergyLambda(), darkMatterModel::AbstractDarkMatter = DarkMatterCold(), integrator::AbstractIntegralAlgorithm = QuadGKJL()) where {T <: Real} = begin
+	CosmologicalModel{T}(h::Real, Ωm::Real, Ωk::Real, Ωr::Real, Tcmb::Maybe{Real}, Nν::Maybe{Real}; Ωb::Maybe{Real} = nothing, backgroundModel::AbstractBackground = BackgroundFLRW(), darkEnergyModel::AbstractDarkEnergy = DarkEnergyLambda(), darkMatterModel::AbstractDarkMatter = DarkMatterCold(), tabulateData::Bool = false, tabulationRange::Tuple{Real, Real} = (0, 10_000), integrator::AbstractIntegralAlgorithm = QuadGKJL()) where {T <: Real} = begin
 		isconcretetype(T) || throw(ArgumentError("The element type $(T) is not a concrete type; use a concrete type such as Float64."))
 		h = convert(T, h)
 		Ωm = convert(T, Ωm)
@@ -152,7 +158,13 @@ mutable struct CosmologicalModel{T <: Real, B <: AbstractBackground, G <: Abstra
 
 		ΩΛ = _darkEnergyDensityParameter(backgroundModel, darkEnergyModel, Ωm, Ωk, Ωr)
 		darkEnergyModel = _convertDarkEnergy(T, darkEnergyModel)
-		tables = _buildTables(T, (backgroundModel = backgroundModel, Ωm = Ωm, Ωk = Ωk, Ωr = Ωr, ΩΛ = ΩΛ, darkEnergyModel = darkEnergyModel), integrator)
+		tables = nothing
+		if tabulateData
+			zMin = T(first(tabulationRange))
+			zMax = T(last(tabulationRange))
+			-1 < zMin ≤ 0 < zMax && isfinite(zMax) || throw(DomainError(tabulationRange, "The range of redshifts of the tables must satisfy -1 < zMin ≤ 0 < zMax < ∞, but it is zMin = $(zMin) and zMax = $(zMax) in $(T)."))
+			tables = _buildTables(T, (backgroundModel = backgroundModel, Ωm = Ωm, Ωk = Ωk, Ωr = Ωr, ΩΛ = ΩΛ, darkEnergyModel = darkEnergyModel), zMin, zMax, integrator)
+		end
 		G = typeof(_geometryFromCurvature(Ωk))
 
 		return new{T, typeof(backgroundModel), G, typeof(darkMatterModel), typeof(darkEnergyModel)}(h, Ωm, Ωk, Ωr, ΩΛ, darkEnergyModel, Ωb, Tcmb, Nν, tables)
@@ -183,11 +195,10 @@ CosmologicalModel{T}(model::CosmologicalModel{T}; kwargs...) where {T <: Real} =
 end
 
 CosmologicalModel{T}(model::CosmologicalModel; integrator::AbstractIntegralAlgorithm = QuadGKJL()) where {T <: Real} = begin
-	return CosmologicalModel{T}(model.h, model.Ωm, model.Ωk, model.Ωr, model.Tcmb, model.Nν; Ωb = model.Ωb, backgroundModel = getBackground(model), darkEnergyModel = model.darkEnergyModel, darkMatterModel = getDarkMatter(model), integrator = integrator)
+	tables = model.tables
+	tabulation = isnothing(tables) ? (; ) : (tabulateData = true, tabulationRange = (tables.zMin, tables.zMax))
+	return CosmologicalModel{T}(model.h, model.Ωm, model.Ωk, model.Ωr, model.Tcmb, model.Nν; Ωb = model.Ωb, backgroundModel = getBackground(model), darkEnergyModel = model.darkEnergyModel, darkMatterModel = getDarkMatter(model), integrator = integrator, tabulation...)
 end
-
-
-
 
 
 
@@ -260,19 +271,24 @@ end
 # ----------------------------------------------------------------------------------------------- #
 #
 @doc raw"""
-	CosmologyPlanck(; integrator = QuadGKJL())
+	CosmologyPlanck(; tabulateData = false, tabulationRange = (0, 10_000), integrator = QuadGKJL())
 
 Flat ΛCDM model with the cosmological parameters of Planck 2018 (Planck 2018 VI, Table 2, column TT,TE,EE+lowE+lensing): ``H_0 = 67.36 \pm 0.54`` km s⁻¹ Mpc⁻¹, ``\Omega_\text{m} = 0.3153 \pm 0.0073`` and ``\Omega_\text{b} h^2 = 0.02237 \pm 0.00015``.
 The model takes the central values, `h = 0.6736`, `Ωm = 0.3153` and `Ωb = 0.02237 / h²`; the uncertainties are not propagated.
 The radiation density parameter follows from `Tcmb = 2.7255` K and `Nν = 3.04`, the defaults of [`CosmologicalModel`](@ref) (see `Cosmos.computeRadiationDensityParameter`), and `ΩΛ` from the closure relation.
-The model is in `Float64`; `CosmologicalModel{Float32}(CosmologyPlanck())` is the single route to the same model in single precision (its tables are recomputed in `Float32`).
-It is the default model of the package (see `Cosmos.defaultCosmology`).
+The model is in `Float64`; `CosmologicalModel{Float32}(CosmologyPlanck())` is the single route to the same model in single precision (its tables, if any, are recomputed in `Float32`).
+It is the default model of the package (see `Cosmos.defaultCosmology`), without tables.
 
 # Keywords
-- `integrator` [`SciMLBase.AbstractIntegralAlgorithm`]: the algorithm of Integrals.jl for the integrals of the tables and of the present age (default `QuadGKJL()`)
+- `tabulateData` [`Bool`]: whether to build the tables of the model, from which every conversion between redshifts and measures is then interpolated instead of integrated (default `false`; see [`CosmologicalModel`](@ref))
+- `tabulationRange` [`Tuple{Real, Real}`]: the range of redshifts `(zMin, zMax)` of the tables, with ``-1 < z_\text{min} \le 0 < z_\text{max} < \infty``; used only with `tabulateData = true` (default `(0, 10_000)`)
+- `integrator` [`SciMLBase.AbstractIntegralAlgorithm`]: the algorithm of Integrals.jl for the integrals of the tables, used only with `tabulateData = true` (default `QuadGKJL()`)
 
 # Output
 - `CosmologicalModel{Float64}`: the model
+
+# Exceptions
+- `DomainError` with `tabulateData = true` if `tabulationRange` is not a valid range of redshifts (see [`CosmologicalModel`](@ref))
 
 # Reference
 	"Planck 2018 results. VI. Cosmological parameters"
@@ -282,9 +298,9 @@ It is the default model of the package (see `Cosmos.defaultCosmology`).
 	doi:10.1051/0004-6361/201833910
 	bibkey: planck2020a
 """
-function CosmologyPlanck(; integrator::AbstractIntegralAlgorithm = QuadGKJL())
+function CosmologyPlanck(; tabulateData::Bool = false, tabulationRange::Tuple{Real, Real} = (0, 10_000), integrator::AbstractIntegralAlgorithm = QuadGKJL())
 	h = 0.6736
-	return CosmologicalModel(h, 0.3153; Ωb = 0.02237 / h ^ 2, integrator = integrator)
+	return CosmologicalModel(h, 0.3153; Ωb = 0.02237 / h ^ 2, tabulateData = tabulateData, tabulationRange = tabulationRange, integrator = integrator)
 end
 
 
