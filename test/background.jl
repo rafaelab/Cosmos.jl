@@ -9,8 +9,7 @@
 	Ωm = 0.29
 	Ωr = 1.0 - ΩΛ - Ωk - Ωm
 	Nν = 3.04
-	cosmo = Cosmology.cosmology(; h = h, OmegaM = Ωm, OmegaK = Ωk, OmegaR = Ωr)
-	model = CosmologicalModel(cosmo; Nν = Nν, Tcmb = Tcmb)
+	model = CosmologicalModel(h, Ωm, Ωk, Ωr; Nν = Nν, Tcmb = Tcmb)
 
 	@testset "Hubble Parameter Functions" begin
 		@test scalingFunctionHubbleParameter(model, 0.0) ≈ 1.0

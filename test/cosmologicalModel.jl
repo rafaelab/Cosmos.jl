@@ -23,7 +23,7 @@ end
 @testset "Properties derived from the cosmology" begin
 	planck = CosmologyPlanck()
 	openModel = CosmologicalModel(0.69, 0.29, 0.06)
-	wcdm = CosmologicalModel(Cosmology.cosmology(h = 0.69, OmegaM = 0.29, w0 = -0.9, wa = 0.1))
+	wcdm = buildWCDMModel()
 	getEquationOfState(model) = model.wEOSΛ
 	getCurvature(model) = model.Ωk
 
@@ -64,7 +64,7 @@ end
 		T = eltype(model)
 		@test model.ageToday isa T
 		# Float64 integration in both cases
-		@test isapprox(model.ageToday, ustrip(u"Gyr", Cosmology.age(model.cosmology, 0.)); rtol = 4 * eps(T))
+		@test isapprox(model.ageToday, ustrip(u"Gyr", Cosmology.age(referenceCosmology(model), 0.)); rtol = 4 * eps(T))
 		# the present age has the same type as the age at a redshift, in double precision
 		@test ageOfUniverse(model) isa typeof(ageOfUniverse(model, zero(T)))
 		@test isapprox(ageOfUniverse(model), ageOfUniverse(model, zero(T)); rtol = 4 * eps(T))
@@ -76,7 +76,7 @@ end
 # ----------------------------------------------------------------------------------------------- #
 #
 @testset "Element type of the model and of its cosmology" begin
-	c64 = Cosmology.cosmology()
+	c64 = Cosmos.LCDMFlat(0.69, 0.3, 8.8e-5, 0.7 - 8.8e-5)
 	models = (
 		CosmologicalModel(0.7f0, 0.3f0) => Float32,
 		CosmologicalModel(0.7f0, 0.3f0, 0.01f0) => Float32,
@@ -100,7 +100,7 @@ end
 	@test_throws ArgumentError CosmologyPlanck(; T = Real)
 	@test_throws ArgumentError CosmologicalModel{AbstractFloat}(CosmologyPlanck())
 	@test_throws ArgumentError CosmologicalModel{Real}(c64)
-	@test CosmologicalModel{Float64, Cosmology.FlatLCDM}(c64) isa CosmologicalModel{Float64, typeof(c64)}
+	@test CosmologicalModel{Float64, Cosmos.LCDMFlat}(c64) isa CosmologicalModel{Float64, typeof(c64)}
 end
 
 
@@ -123,7 +123,7 @@ end
 	planckF32 = CosmologicalModel{Float32}(planckF64)
 	@test eltype(planckF32) == Float32
 	@test planckF32.h isa Float32
-	@test planckF32.cosmology isa Cosmology.FlatLCDM{Float32}
+	@test planckF32.cosmology isa Cosmos.LCDMFlat{Float32}
 	@test (planckF32.Ωb, planckF32.Tcmb, planckF32.Nν) == Float32.((planckF64.Ωb, planckF64.Tcmb, planckF64.Nν))
 	@test convert(CosmologicalModel{Float32}, planckF64) isa CosmologicalModel{Float32}
 	@test convert(typeof(planckF32), planckF64) isa typeof(planckF32)
@@ -134,7 +134,7 @@ end
 
 	# custom redshift samples are kept
 	zSamples = collect(range(0., 5.; length = 50))
-	custom = CosmologicalModel(Cosmology.cosmology(); z = zSamples)
+	custom = CosmologicalModel(Cosmos.LCDMFlat(0.69, 0.3, 8.8e-5, 0.7 - 8.8e-5); z = zSamples)
 	@test CosmologicalModel{Float32}(custom).toRedshift.redshiftSamples == Float32.(zSamples)
 
 	# narrowing converts the tables, widening rebuilds them from the samples
@@ -154,7 +154,7 @@ end
 
 	# convert(T, model) would not return a T
 	@test_throws MethodError convert(Float32, planckF64)
-	@test_throws ArgumentError convert(CosmologicalModel{Float64, Cosmology.OpenLCDM{Float64}}, planckF64)
+	@test_throws ArgumentError convert(CosmologicalModel{Float64, Cosmos.LCDMOpen{Float64}}, planckF64)
 
 	# promotion, only between cosmologies of the same type
 	promoted = promote(planckF32, planckF64)
@@ -168,15 +168,20 @@ end
 
 # ----------------------------------------------------------------------------------------------- #
 #
-@testset "No methods of Base functions for the types of Cosmology.jl" begin
-	c64 = Cosmology.cosmology()
+@testset "Background cosmologies: conversion, promotion and geometry" begin
+	c64 = Cosmos.LCDMFlat(0.69, 0.3, 8.8e-5, 0.7 - 8.8e-5)
 	c32 = Cosmos._convertCosmology(Float32, c64)
-	@test c32 isa Cosmology.FlatLCDM{Float32}
+	@test c32 isa Cosmos.LCDMFlat{Float32}
 	@test c32.h == Float32(c64.h)
-	@test Cosmos._elementType(c32) == Float32
-	@test_throws MethodError convert(Float32, c64)
-	@test promote_rule(typeof(c32), typeof(c64)) === Union{}
-	@test eltype(c64) === Any
+	@test eltype(c32) == Float32
+	@test_throws ArgumentError Cosmos.LCDMFlat{Real}(0.7, 0.3, 0., 0.7)
+	@test Cosmos.getGeometry(c64) === Cosmos.GeometryFlat()
+	@test Cosmos.getGeometry(Cosmos.LCDMOpen{Float64}) === Cosmos.GeometryOpen()
+	@test Cosmos.getGeometry(Cosmos.WCDMClosed(0.7, 0.3, -0.05, 1e-4, 0.75, -1., 0.)) === Cosmos.GeometryClosed()
+	for model ∈ (CosmologyPlanck(), CosmologicalModel(0.69, 0.29, 0.06), CosmologicalModel(0.69, 0.29, -0.06), buildWCDMModel())
+		@test (@inferred Cosmos.getGeometry(model)) === Cosmos.getGeometry(model.cosmology)
+		@test isFlat(model) + isOpen(model) + isClosed(model) == 1
+	end
 end
 
 
@@ -194,7 +199,7 @@ end
 @testset "Custom redshift samples are not mutated" begin
 	zSamples = [5., 1., -2., 0.5, 0.]
 	zCopy = copy(zSamples)
-	CosmologicalModel(Cosmology.cosmology(); z = zSamples)
+	CosmologicalModel(Cosmos.LCDMFlat(0.69, 0.3, 8.8e-5, 0.7 - 8.8e-5); z = zSamples)
 	@test zSamples == zCopy
 end
 

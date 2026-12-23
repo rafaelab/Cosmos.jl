@@ -1,6 +1,6 @@
 @testset "Einstein-de Sitter (analytic)" begin
 	# flat, matter only: dC = 2 dH (1 - 1 / √(1 + z)), age = (2 / 3) tH (1 + z)^(-3/2)
-	cosmo = CosmologicalModel(Cosmology.cosmology(h = 0.7, OmegaM = 1., OmegaR = 0.))
+	cosmo = CosmologicalModel(0.7, 1., 0., 0.)
 	dH = hubbleDistance(cosmo)
 	tH = hubbleTime(cosmo)
 	@test isFlat(cosmo)
@@ -31,7 +31,7 @@ end
 
 
 @testset "wCDM" begin
-	cosmo = CosmologicalModel(Cosmology.cosmology(h = 0.69, OmegaM = 0.29, w0 = -0.9, wa = 0.1))
+	cosmo = buildWCDMModel()
 	@test isWarm(cosmo)
 	@test ! isCold(cosmo)
 	@test cosmo.wEOSΛ == (-0.9, 0.1)

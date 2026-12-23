@@ -8,15 +8,14 @@ using UnitToggler
 @reexport using Unitful 
 @reexport using UnitfulAstro
 
-import Cosmology
-import Cosmology:
-	AbstractCosmology,
-	OpenLCDM, 
-	ClosedLCDM, 
-	FlatLCDM,
-	OpenWCDM, 
-	ClosedWCDM, 
-	FlatWCDM
+import Integrals:
+	IntegralFunction,
+	IntegralProblem,
+	QuadGKJL,
+	SciMLBase,
+	solve
+import Integrals.SciMLBase:
+	AbstractIntegralAlgorithm
 import Unitful:
 	𝐋,
 	𝐓,
@@ -32,10 +31,10 @@ import UnitToggler:
 
 
 include("common.jl")
-include("cosmologyExtensions.jl")
+include("base.jl")
+include("integrals.jl")
 include("redshift.jl")
 include("interpolation.jl")
-include("conversionMethods.jl")
 include("redshiftConversions.jl")
 include("cosmologicalModel.jl")
 include("defaultCosmology.jl")

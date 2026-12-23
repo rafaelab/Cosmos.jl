@@ -28,7 +28,7 @@ This follows the definition from Peebles 1993 (p. ~310-322), adopted by Hogg, ar
 - `z` [`Real`, `Redshift`, `ScaleFactor`]: the redshift (or the scale factor)
 """
 function scalingFunctionHubbleParameter(cosmo::CosmologicalModel, z::Real)
-	return Cosmology.E(cosmo.cosmology, z)
+	return _scalingFunctionAt(cosmo.cosmology, z)
 end
 
 
@@ -50,8 +50,13 @@ Compute the Hubble parameter H(z).
 - `Real`: H(z) in s⁻¹, for `ɄnitSys`
 - `Quantity`: H(z) in km s⁻¹ Mpc⁻¹, for `UnitSys`
 """
-hubbleParameter(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real) = _toUnitSystem(U, Cosmology.H(cosmo.cosmology, z), u"s^-1", u"km/s/Mpc")
-hubbleParameter(cosmo::CosmologicalModel, z::Real) = hubbleParameter(UnitSys, cosmo, z)
+function hubbleParameter(cosmo::CosmologicalModel, z::Real)
+	return hubbleParameter(UnitSys, cosmo, z)
+end
+
+function hubbleParameter(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real)
+	return toUnitSystem(U, _hubbleParameterAt(cosmo.cosmology, z), u"s^-1", u"km/s/Mpc")
+end
 
 
 # ----------------------------------------------------------------------------------------------- #
@@ -70,8 +75,13 @@ Compute the present-day Hubble constant.
 - `Real`: H₀ in s⁻¹, for `ɄnitSys`
 - `Quantity`: H₀ in km s⁻¹ Mpc⁻¹, for `UnitSys`
 """
-hubbleConstant(U::AbstractUnitSystem, cosmo::CosmologicalModel) = hubbleParameter(U, cosmo, 0.)
-hubbleConstant(cosmo::CosmologicalModel) = hubbleConstant(UnitSys, cosmo)
+function hubbleConstant(U::AbstractUnitSystem, cosmo::CosmologicalModel)
+	return hubbleParameter(U, cosmo, 0.)
+end
+
+function hubbleConstant(cosmo::CosmologicalModel)
+	return hubbleConstant(UnitSys, cosmo)
+end
 
 
 # ----------------------------------------------------------------------------------------------- #
@@ -127,10 +137,21 @@ Computes the Hubble distance for a given cosmology and possibly at a given redsh
 - `Real`: the distance in m, for `ɄnitSys`
 - `Length`: the distance in Mpc, for `UnitSys`
 """
-hubbleDistance(U::AbstractUnitSystem, cosmo::CosmologicalModel) = _toUnitSystem(U, Cosmology.hubble_dist0(cosmo.cosmology), u"m", u"Mpc")
-hubbleDistance(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real) = _toUnitSystem(U, Cosmology.hubble_dist(cosmo.cosmology, z), u"m", u"Mpc")
-hubbleDistance(cosmo::CosmologicalModel) = hubbleDistance(UnitSys, cosmo)
-hubbleDistance(cosmo::CosmologicalModel, z::Real) = hubbleDistance(UnitSys, cosmo, z)
+function hubbleDistance(U::AbstractUnitSystem, cosmo::CosmologicalModel)
+	return toUnitSystem(U, _hubbleDistanceToday(cosmo.cosmology), u"m", u"Mpc")
+end
+
+function hubbleDistance(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real)
+	return toUnitSystem(U, _hubbleDistanceAt(cosmo.cosmology, z), u"m", u"Mpc")
+end
+
+function hubbleDistance(cosmo::CosmologicalModel)
+	return hubbleDistance(UnitSys, cosmo)
+end
+
+function hubbleDistance(cosmo::CosmologicalModel, z::Real)
+	return hubbleDistance(UnitSys, cosmo, z)
+end
 
 
 @doc """ 
@@ -150,22 +171,33 @@ Computes the Hubble time for a given cosmology and possibly at a given redshift.
 - `Real`: the time in s, for `ɄnitSys`
 - `Time`: the time in Gyr, for `UnitSys`
 """
-hubbleTime(U::AbstractUnitSystem, cosmo::CosmologicalModel) = _toUnitSystem(U, Cosmology.hubble_time0(cosmo.cosmology), u"s", u"Gyr")
-hubbleTime(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real) = _toUnitSystem(U, Cosmology.hubble_time(cosmo.cosmology, z), u"s", u"Gyr")
-hubbleTime(cosmo::CosmologicalModel) = hubbleTime(UnitSys, cosmo)
-hubbleTime(cosmo::CosmologicalModel, z::Real) = hubbleTime(UnitSys, cosmo, z)
+function hubbleTime(U::AbstractUnitSystem, cosmo::CosmologicalModel)
+	return toUnitSystem(U, _hubbleTimeToday(cosmo.cosmology), u"s", u"Gyr")
+end
+
+function hubbleTime(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real)
+	return toUnitSystem(U, _hubbleTimeAt(cosmo.cosmology, z), u"s", u"Gyr")
+end
+
+function hubbleTime(cosmo::CosmologicalModel)
+	return hubbleTime(UnitSys, cosmo)
+end
+
+function hubbleTime(cosmo::CosmologicalModel, z::Real)
+	return hubbleTime(UnitSys, cosmo, z)
+end
 
 
 # ----------------------------------------------------------------------------------------------- #
 # 
 @doc """ 
 	ageOfUniverse(cosmo)
-	ageOfUniverse(cosmo, z)
+	ageOfUniverse(cosmo, z; integrator = QuadGKJL())
 	ageOfUniverse(U, cosmo)
-	ageOfUniverse(U, cosmo, z)
+	ageOfUniverse(U, cosmo, z; integrator = QuadGKJL())
 
 Computes the age of the universe for a given cosmology, at present time or at a given redshift.
-The present age is computed once, when the model is built (field `ageToday`), and the age at a redshift `z` is integrated by `Cosmology.age` at each call.
+The present age is computed once, when the model is built (field `ageToday`), and the age at a redshift `z` is integrated with Integrals.jl at each call (see `Cosmos._ageAt`).
 The integral is computed in double precision (see `Cosmos._doublePrecision`), and so is the result (`Float64` for a `Float32` model); the stored present age is rounded to the element type of the model.
 
 # Input
@@ -173,56 +205,95 @@ The integral is computed in double precision (see `Cosmos._doublePrecision`), an
 - `cosmo` [`CosmologicalModel`]: the cosmological model 
 - `z` [`Real`, `Redshift`, `ScaleFactor`]: the redshift (or the scale factor)
 
+# Keywords
+- `integrator` [`SciMLBase.AbstractIntegralAlgorithm`]: the algorithm of Integrals.jl for the age at `z` (default `QuadGKJL()`)
+
 # Output
 - `Real`: the age in s, for `ɄnitSys`
 - `Time`: the age in Gyr, for `UnitSys`
 """
-ageOfUniverse(U::AbstractUnitSystem, cosmo::CosmologicalModel) = _toUnitSystem(U, _doublePrecision(cosmo.ageToday) * u"Gyr", u"s", u"Gyr")
-ageOfUniverse(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real) = _toUnitSystem(U, Cosmology.age(cosmo.cosmology, _doublePrecision(z)), u"s", u"Gyr")
-ageOfUniverse(cosmo::CosmologicalModel) = ageOfUniverse(UnitSys, cosmo)
-ageOfUniverse(cosmo::CosmologicalModel, z::Real) = ageOfUniverse(UnitSys, cosmo, z)
+function ageOfUniverse(U::AbstractUnitSystem, cosmo::CosmologicalModel)
+	return toUnitSystem(U, _doublePrecision(cosmo.ageToday) * u"Gyr", u"s", u"Gyr")
+end
+
+function ageOfUniverse(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real; integrator::AbstractIntegralAlgorithm = QuadGKJL())
+	return toUnitSystem(U, _ageAt(cosmo.cosmology, z, integrator), u"s", u"Gyr")
+end
+
+function ageOfUniverse(cosmo::CosmologicalModel)
+	return ageOfUniverse(UnitSys, cosmo)
+end
+
+function ageOfUniverse(cosmo::CosmologicalModel, z::Real; integrator::AbstractIntegralAlgorithm = QuadGKJL())
+	return ageOfUniverse(UnitSys, cosmo, z; integrator = integrator)
+end
 
 
 # ----------------------------------------------------------------------------------------------- #
 # 
-@doc """
-	comovingVolume(cosmology, z)
-	comovingVolume(U, cosmology, z)
+@doc raw"""
+	comovingVolume(cosmology, z; integrator = QuadGKJL())
+	comovingVolume(U, cosmology, z; integrator = QuadGKJL())
 
-Calculates the comoving volume at a given redshift.  
-
+Calculates the full-sky comoving volume within a given redshift, for a present-day observer:
+```math
+V_C = \frac{4 \pi}{3} d_C^3 \, W\left( \Omega_k \frac{d_C^2}{d_H^2} \right) ,
+```
+where ``d_C`` is the comoving distance, ``d_H`` the present-day Hubble distance, and ``W`` a factor of the curvature (``W = 1`` for a flat universe; see `Cosmos._comovingVolumeFactor`).
+Written in terms of ``d_C``, it is valid also beyond the equator of a closed universe, where the transverse comoving distance decreases.
+The comoving distance is integrated with Integrals.jl at each call (see `Cosmos._comovingVolume`).
 
 # Input
 - `U` [`AbstractUnitSystem`]: the unit system of the result, `ɄnitSys` or `UnitSys` (default `UnitSys`)
 - `cosmo` [`CosmologicalModel`]: the cosmological model 
 - `z` [`Real`, `Redshift`, `ScaleFactor`]: the redshift (or the scale factor)
+
+# Keywords
+- `integrator` [`SciMLBase.AbstractIntegralAlgorithm`]: the algorithm of Integrals.jl (default `QuadGKJL()`)
 
 # Output
 - `Real`: the volume in m³, for `ɄnitSys`
 - `Volume`: the volume in Gpc³, for `UnitSys`
 """
-comovingVolume(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real) = _toUnitSystem(U, Cosmology.comoving_volume(cosmo.cosmology, _doublePrecision(z)), u"m^3", u"Gpc^3")
-comovingVolume(cosmo::CosmologicalModel, z::Real) = comovingVolume(UnitSys, cosmo, z)
+function comovingVolume(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real; integrator::AbstractIntegralAlgorithm = QuadGKJL())
+	return toUnitSystem(U, _comovingVolume(cosmo.cosmology, z, integrator), u"m^3", u"Gpc^3")
+end
+
+function comovingVolume(cosmo::CosmologicalModel, z::Real; integrator::AbstractIntegralAlgorithm = QuadGKJL())
+	return comovingVolume(UnitSys, cosmo, z; integrator = integrator)
+end
 
 
-@doc """
-	comovingVolumeElement(cosmology, z)
-	comovingVolumeElement(U, cosmology, z)
+@doc raw"""
+	comovingVolumeElement(cosmology, z; integrator = QuadGKJL())
+	comovingVolumeElement(U, cosmology, z; integrator = QuadGKJL())
 
-Calculates the comoving volume element at a given redshift.  
-
+Calculates the comoving volume element per unit redshift and per unit solid angle at a given redshift, for a present-day observer:
+```math
+\frac{\text{d} V_C}{\text{d} z \, \text{d} \Omega} = \frac{d_H d_M^2}{E(z)} ,
+```
+where ``d_H`` is the present-day Hubble distance, ``d_M`` the transverse comoving distance and ``E(z) = H(z) / H_0``.
+The transverse comoving distance is integrated with Integrals.jl at each call (see `Cosmos._comovingVolumeElement`).
 
 # Input
 - `U` [`AbstractUnitSystem`]: the unit system of the result, `ɄnitSys` or `UnitSys` (default `UnitSys`)
 - `cosmo` [`CosmologicalModel`]: the cosmological model 
 - `z` [`Real`, `Redshift`, `ScaleFactor`]: the redshift (or the scale factor)
 
+# Keywords
+- `integrator` [`SciMLBase.AbstractIntegralAlgorithm`]: the algorithm of Integrals.jl (default `QuadGKJL()`)
+
 # Output
-- `Real`: the volume element in m³, for `ɄnitSys`
-- `Volume`: the volume element in Gpc³, for `UnitSys`
+- `Real`: the volume element in m³ (per unit redshift and per steradian), for `ɄnitSys`
+- `Volume`: the volume element in Gpc³ (per unit redshift and per steradian), for `UnitSys`
 """
-comovingVolumeElement(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real) = _toUnitSystem(U, Cosmology.comoving_volume_element(cosmo.cosmology, _doublePrecision(z)), u"m^3", u"Gpc^3")
-comovingVolumeElement(cosmo::CosmologicalModel, z::Real) = comovingVolumeElement(UnitSys, cosmo, z)
+function comovingVolumeElement(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real; integrator::AbstractIntegralAlgorithm = QuadGKJL())
+	return toUnitSystem(U, _comovingVolumeElement(cosmo.cosmology, z, integrator), u"m^3", u"Gpc^3")
+end
+
+function comovingVolumeElement(cosmo::CosmologicalModel, z::Real; integrator::AbstractIntegralAlgorithm = QuadGKJL())
+	return comovingVolumeElement(UnitSys, cosmo, z; integrator = integrator)
+end
 
 
 @doc raw"""
@@ -231,12 +302,12 @@ comovingVolumeElement(cosmo::CosmologicalModel, z::Real) = comovingVolumeElement
 	comovingElement(U, cosmology, z)
 	comovingElement(U, cosmology, a)
 
-Calculates the comoving line element at a given redshift.
-This is Hogg's eq. 28 adjusted.
+Calculates the comoving line element at a given redshift, the derivative of the line-of-sight comoving distance ``d_C`` with respect to the redshift of the source, for a present-day observer:
 ```math
-\frac{\mathrm{d} \ell}{\mathrm{d}z} = \frac{c}{H(z)} \frac{1}{E(z)}
+\frac{\text{d} d_C}{\text{d} z} = \frac{c}{H(z)} = \frac{d_H}{E(z)} ,
 ```
-NOTE: check nomenclature.  
+where ``d_H`` is the present-day Hubble distance and ``E(z) = H(z) / H_0``.
+It equals the Hubble distance at the redshift `z` (see [`hubbleDistance`](@ref)).
 
 
 # Input
@@ -250,8 +321,13 @@ NOTE: check nomenclature.
 - `Real`: the line element in m, for `ɄnitSys`
 - `Length`: the line element in Mpc, for `UnitSys`
 """
-comovingElement(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real) = hubbleDistance(U, cosmo, z) / Cosmology.E(cosmo.cosmology, z) / (1 + z)
-comovingElement(cosmo::CosmologicalModel, z::Real) = comovingElement(UnitSys, cosmo, z)
+function comovingElement(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Real)
+	return hubbleDistance(U, cosmo, z)
+end
+
+function comovingElement(cosmo::CosmologicalModel, z::Real)
+	return comovingElement(UnitSys, cosmo, z)
+end
 
 
 ###################################################################################################
@@ -259,16 +335,16 @@ comovingElement(cosmo::CosmologicalModel, z::Real) = comovingElement(UnitSys, co
 ###################################################################################################
 
 
-# every function above whose redshift argument is a `Real` also accepts a `Redshift` or a `ScaleFactor`, with or without a unit system
+# every function above whose redshift argument is a `Real` also accepts a `Redshift` or a `ScaleFactor`, with or without a unit system, and forwards the keywords (`integrator`)
 for f ∈ (:scalingFunctionHubbleParameter, :hubbleParameter, :hubbleDistance, :hubbleTime, :ageOfUniverse, :comovingVolume, :comovingVolumeElement, :comovingElement)
 	@eval begin
-		$(f)(cosmo::CosmologicalModel, z::Redshift) = $(f)(cosmo, z.value)
-		$(f)(cosmo::CosmologicalModel, a::ScaleFactor) = $(f)(cosmo, convert(Redshift, a))
+		$(f)(cosmo::CosmologicalModel, z::Redshift; kwargs...) = $(f)(cosmo, z.value; kwargs...)
+		$(f)(cosmo::CosmologicalModel, a::ScaleFactor; kwargs...) = $(f)(cosmo, convert(Redshift, a); kwargs...)
 	end
 	f === :scalingFunctionHubbleParameter && continue
 	@eval begin
-		$(f)(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Redshift) = $(f)(U, cosmo, z.value)
-		$(f)(U::AbstractUnitSystem, cosmo::CosmologicalModel, a::ScaleFactor) = $(f)(U, cosmo, convert(Redshift, a))
+		$(f)(U::AbstractUnitSystem, cosmo::CosmologicalModel, z::Redshift; kwargs...) = $(f)(U, cosmo, z.value; kwargs...)
+		$(f)(U::AbstractUnitSystem, cosmo::CosmologicalModel, a::ScaleFactor; kwargs...) = $(f)(U, cosmo, convert(Redshift, a); kwargs...)
 	end
 end
 

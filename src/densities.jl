@@ -42,8 +42,9 @@ end
 
 Computes the density of matter in the universe at a given redshift:
 ```math
-	\rho_\text{m} = \Omega_\text{m} \rho_\text{c}
+	\rho_\text{m}(z) = \Omega_\text{m} \rho_{\text{c},0} (1 + z)^3 ,
 ```
+where ``\rho_{\text{c},0}`` is the present-day critical density (see [`computeCriticalDensity`](@ref)).
 
 # Input 
 - `U` [`AbstractUnitSystem`]: the unit system of the result, `ɄnitSys` or `UnitSys` (default `UnitSys`)
@@ -55,11 +56,12 @@ Computes the density of matter in the universe at a given redshift:
 - `Quantity`: the density in kg m⁻³, for `UnitSys`
 """
 function computeMatterDensity(U::AbstractUnitSystem, cosmology::CosmologicalModel; z::Real = 0.)
-	ρc = computeCriticalDensity(U, cosmology; z = z)
-	return _toPreferredUnits(U, cosmology.Ωm * ρc)
+	return computeDensityToday(U, cosmology, cosmology.Ωm) * (1 + float(z)) ^ 3
 end
 
-computeMatterDensity(cosmology::CosmologicalModel; z::Real = 0.) = computeMatterDensity(UnitSys, cosmology; z = z)
+function computeMatterDensity(cosmology::CosmologicalModel; z::Real = 0.)
+	return computeMatterDensity(UnitSys, cosmology; z = z)
+end
 
 
 # ----------------------------------------------------------------------------------------------- #
@@ -68,10 +70,11 @@ computeMatterDensity(cosmology::CosmologicalModel; z::Real = 0.) = computeMatter
 	computeRadiationDensity(cosmology; z = 0.)
 	computeRadiationDensity(U, cosmology; z = 0.)
 
-Computes the density of radiation in the universe at a given redshift:
+Computes the density of radiation (photons and massless neutrinos) in the universe at a given redshift:
 ```math
-	\rho_\text{r} =\Omega_\text{r} \rho_\text{c}
+	\rho_\text{r}(z) = \Omega_\text{r} \rho_{\text{c},0} (1 + z)^4 ,
 ```
+where ``\rho_{\text{c},0}`` is the present-day critical density (see [`computeCriticalDensity`](@ref)).
 
 
 # Input 
@@ -84,11 +87,13 @@ Computes the density of radiation in the universe at a given redshift:
 - `Quantity`: the density in kg m⁻³, for `UnitSys`
 """
 function computeRadiationDensity(U::AbstractUnitSystem, cosmology::CosmologicalModel; z::Real = 0.)
-	ρc = computeCriticalDensity(U, cosmology; z = z)
-	return _toPreferredUnits(U, cosmology.Ωr * ρc)
+	return computeDensityToday(U, cosmology, cosmology.Ωr) * (1 + float(z)) ^ 4
 end
 
-computeRadiationDensity(cosmology::CosmologicalModel; z::Real = 0.) = computeRadiationDensity(UnitSys, cosmology; z = z)
+function computeRadiationDensity(cosmology::CosmologicalModel; z::Real = 0.)
+	return computeRadiationDensity(UnitSys, cosmology; z = z)
+end
+
 
 # ----------------------------------------------------------------------------------------------- #
 # 
@@ -96,10 +101,11 @@ computeRadiationDensity(cosmology::CosmologicalModel; z::Real = 0.) = computeRad
 	computeCurvatureDensity(cosmology; z = 0.)
 	computeCurvatureDensity(U, cosmology; z = 0.)
 
-Computes the curvature density of the universe at a given redshift:
+Computes the curvature density of the universe at a given redshift, i.e. the curvature term of the Friedmann equation written as a density:
 ```math
-	\rho_\text{k} =\Omega_\text{k} \rho_\text{c}
+	\rho_k(z) = \Omega_k \rho_{\text{c},0} (1 + z)^2 ,
 ```
+where ``\rho_{\text{c},0}`` is the present-day critical density (see [`computeCriticalDensity`](@ref)); it is negative for a closed universe (``\Omega_k < 0``).
 
 
 # Input 
@@ -112,11 +118,13 @@ Computes the curvature density of the universe at a given redshift:
 - `Quantity`: the density in kg m⁻³, for `UnitSys`
 """
 function computeCurvatureDensity(U::AbstractUnitSystem, cosmology::CosmologicalModel; z::Real = 0.)
-	ρc = computeCriticalDensity(U, cosmology; z = z)
-	return _toPreferredUnits(U, cosmology.Ωk * ρc)
+	return computeDensityToday(U, cosmology, cosmology.Ωk) * (1 + float(z)) ^ 2
 end
 
-computeCurvatureDensity(cosmology::CosmologicalModel; z::Real = 0.) = computeCurvatureDensity(UnitSys, cosmology; z = z)
+function computeCurvatureDensity(cosmology::CosmologicalModel; z::Real = 0.)
+	return computeCurvatureDensity(UnitSys, cosmology; z = z)
+end
+
 
 # ----------------------------------------------------------------------------------------------- #
 # 
@@ -126,8 +134,9 @@ computeCurvatureDensity(cosmology::CosmologicalModel; z::Real = 0.) = computeCur
 
 Computes the density of dark energy in the universe at a given redshift:
 ```math
-	\rho_\Lambda =\Omega_\Lambda \rho_\text{c}
+	\rho_\Lambda(z) = \Omega_\Lambda \rho_{\text{c},0} \, g_\Lambda(z) ,
 ```
+where ``\rho_{\text{c},0}`` is the present-day critical density (see [`computeCriticalDensity`](@ref)), and ``g_\Lambda(z) = \rho_\Lambda(z) / \rho_\Lambda(0)`` is 1 for a cosmological constant and ``(1 + z)^{3 (1 + w_0 + w_a)} \exp[-3 w_a z / (1 + z)]`` for the Chevallier-Polarski-Linder equation of state, ``w(a) = w_0 + w_a (1 - a)`` (see `Cosmos._darkEnergyDensityRatio`).
 
 
 # Input 
@@ -140,11 +149,13 @@ Computes the density of dark energy in the universe at a given redshift:
 - `Quantity`: the density in kg m⁻³, for `UnitSys`
 """
 function computeDarkEnergyDensity(U::AbstractUnitSystem, cosmology::CosmologicalModel; z::Real = 0.)
-	ρc = computeCriticalDensity(U, cosmology; z = z)
-	return _toPreferredUnits(U, cosmology.ΩΛ * ρc)
+	return computeDensityToday(U, cosmology, cosmology.ΩΛ) * _darkEnergyDensityRatio(cosmology.cosmology, 1 / (1 + float(z)))
 end
 
-computeDarkEnergyDensity(cosmology::CosmologicalModel; z::Real = 0.) = computeDarkEnergyDensity(UnitSys, cosmology; z = z)
+function computeDarkEnergyDensity(cosmology::CosmologicalModel; z::Real = 0.)
+	return computeDarkEnergyDensity(UnitSys, cosmology; z = z)
+end
+
 
 # ----------------------------------------------------------------------------------------------- #
 # 
@@ -154,8 +165,9 @@ computeDarkEnergyDensity(cosmology::CosmologicalModel; z::Real = 0.) = computeDa
 
 Computes the density of baryons in the universe at a given redshift:
 ```math
-	\rho_\text{b} =\Omega_\text{b} \rho_\text{c}
+	\rho_\text{b}(z) = \Omega_\text{b} \rho_{\text{c},0} (1 + z)^3 ,
 ```
+where ``\rho_{\text{c},0}`` is the present-day critical density (see [`computeCriticalDensity`](@ref)).
 
 
 # Input 
@@ -171,11 +183,24 @@ function computeBaryonDensity(U::AbstractUnitSystem, cosmology::CosmologicalMode
 	if cosmology.Ωb < 0
 		throw(ArgumentError("Cannot compute the baryon density because the baryon fraction was not provided to the `CosmologicalModel`."))
 	end
-	ρc = computeCriticalDensity(U, cosmology; z = z)
-	return _toPreferredUnits(U, cosmology.Ωb * ρc)
+	return computeDensityToday(U, cosmology, cosmology.Ωb) * (1 + float(z)) ^ 3
 end
 
-computeBaryonDensity(cosmology::CosmologicalModel; z::Real = 0.) = computeBaryonDensity(UnitSys, cosmology; z = z)
+function computeBaryonDensity(cosmology::CosmologicalModel; z::Real = 0.)
+	return computeBaryonDensity(UnitSys, cosmology; z = z)
+end
+
+
+
+# ----------------------------------------------------------------------------------------------- #
+# 
+@doc raw"""
+	computeDensityToday(U, cosmology, Ω)
+
+Present-day density ``\Omega \rho_{\text{c},0}`` of a component with density parameter `Ω`, where ``\rho_{\text{c},0}`` is the present-day critical density (see [`computeCriticalDensity`](@ref)), in kg m⁻³.
+It serves the densities of the components, which scale it with their own dependence on the redshift.
+"""
+@inline computeDensityToday(U::AbstractUnitSystem, cosmology::CosmologicalModel, Ω::Real) = Ω * computeCriticalDensity(U, cosmology; z = 0.)
 
 
 @doc """

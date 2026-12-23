@@ -25,7 +25,9 @@ struct Redshift{T <: Real}
 	value::T
 
 	Redshift{T}(z::Real) where {T} = begin
-		z > -1. || throw(DomainError("Redshift cannot be less than or equal to -1."))
+		if z ≤ -1.
+			throw(DomainError("Redshift cannot be less than or equal to -1."))
+		end
 		return new{T}(z)
 	end
 end
@@ -57,7 +59,9 @@ struct ScaleFactor{T <: Real}
 	value::T
 	
 	ScaleFactor{T}(a::Real) where {T} = begin
-		a > 0. || throw(DomainError("Scale factor cannot be negative or zero."))
+		if a ≤ 0.
+			throw(DomainError("Scale factor cannot be negative or zero."))
+		end
 		return new{T}(a)
 	end
 end
@@ -95,6 +99,8 @@ Base.:(!=)(a1::ScaleFactor, a2::ScaleFactor) = a1.value ≠ a2.value
 Base.isequal(z1::Redshift, z2::Redshift) = z1.value === z2.value
 Base.isequal(a1::ScaleFactor, a2::ScaleFactor) = a1.value === a2.value
 
+Base.isless(z1::Redshift, z2::Redshift) = z1.value < z2.value
+Base.isless(a1::ScaleFactor, a2::ScaleFactor) = a1.value < a2.value
 
 
 # ----------------------------------------------------------------------------------------------- #

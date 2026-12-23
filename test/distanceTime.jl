@@ -49,7 +49,7 @@ end
 		CosmologyPlanck(),
 		CosmologicalModel(0.69, 0.29, 0.06),
 		CosmologicalModel(0.69, 0.29, -0.06),
-		CosmologicalModel(Cosmology.cosmology(h = 0.69, OmegaM = 0.29, w0 = -0.9, wa = 0.1)),
+		buildWCDMModel(),
 	)
 	for cosmo ∈ models, z ∈ (0.1, 1., 4.)
 		dL = DistanceLuminosity(cosmo, Redshift(z)).value
@@ -120,7 +120,7 @@ end
 	# curved universes: agrees with Cosmology.jl and round-trips
 	for cosmo ∈ (CosmologicalModel(0.69, 0.29, 0.06), CosmologicalModel(0.69, 0.29, -0.06)), z ∈ (0.1, 1., 4.)
 		dM = DistanceTransverseComoving(cosmo, Redshift(z))
-		@test isapprox(ustrip(u"Mpc", dM.value), ustrip(u"Mpc", Cosmology.comoving_transverse_dist(cosmo.cosmology, z)); rtol = 1e-10)
+		@test isapprox(ustrip(u"Mpc", dM.value), ustrip(u"Mpc", Cosmology.comoving_transverse_dist(referenceCosmology(cosmo), z)); rtol = 1e-10)
 		@test isapprox(Redshift(dM).value, z; rtol = 1e-5)
 	end
 end
@@ -323,7 +323,7 @@ const _modelsAll = (
 	CosmologyPlanck(),
 	CosmologicalModel(0.69, 0.29, 0.06),
 	CosmologicalModel(0.69, 0.29, -0.06),
-	CosmologicalModel(Cosmology.cosmology(h = 0.69, OmegaM = 0.29, w0 = -0.9, wa = 0.1)),
+	buildWCDMModel(),
 )
 
 
@@ -354,7 +354,7 @@ const _modelsAll = (
 	for (z, z0) ∈ ((2., 0.5), (1., 0.9))
 		@test isapprox(TimeLookback(ɄnitSys, planck, Redshift(z), Redshift(z0)).value, TimeLookback(ɄnitSys, planck, Redshift(z)).value - TimeLookback(ɄnitSys, planck, Redshift(z0)).value; rtol = 1e-12)
 	end
-	@test TimeLookback(planck, Redshift(1.)).value == Cosmology.lookback_time(planck.cosmology, 1.)
+	@test isapprox(TimeLookback(planck, Redshift(1.)).value, Cosmology.lookback_time(referenceCosmology(planck), 1.); rtol = 1e-12)
 
 	# redshifts outside the tables
 	@test_throws DomainError DistanceComoving(planck, Redshift(2e4), ConversionInterpolation())

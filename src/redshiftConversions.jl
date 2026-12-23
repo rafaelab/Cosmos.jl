@@ -1,3 +1,92 @@
+export
+	ConversionQuadrature,
+	ConversionInterpolation
+
+public
+	AbstractConversionMethod
+
+
+###################################################################################################
+#                                        conversion methods                                       #
+###################################################################################################
+
+
+@doc """
+	AbstractConversionMethod
+
+Abstract supertype of the methods that convert redshifts into distance and time measures, and back.
+A method is passed as the last positional argument of the constructors of the measures and of the conversions to redshift, e.g. `DistanceComoving(cosmo, z, ConversionInterpolation())` or `Redshift(d, ConversionQuadrature())`.
+The two methods trade accuracy for speed:
+- [`ConversionQuadrature`](@ref): accurate to the tolerance of the numerical integrals, computed with Integrals.jl
+- [`ConversionInterpolation`](@ref): cubic interpolation of the tables of the model, a few times faster (see its documentation for the accuracy)
+
+Without a method, the measures are computed from redshifts with `ConversionQuadrature`, and redshifts from measures with `ConversionInterpolation`.
+"""
+abstract type AbstractConversionMethod end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@doc """
+	ConversionQuadrature()
+
+Conversion between redshifts and distance or time measures accurate to the tolerance of the numerical integrals, computed with Integrals.jl.
+The integrals are computed by the algorithm given by the keyword `integrator` of the constructors and conversions of the measures (default `QuadGKJL()`, the adaptive Gauss-Kronrod rule of QuadGK.jl), with the relative tolerance `√eps` of the integration limits, which are promoted to at least `Float64` (see `Cosmos._doublePrecision` and `Cosmos._integrateScaleFactor`); the results are then rounded to the element type `T` of the model.
+
+From redshifts, the measure is integrated at each call; this is the default.
+To redshifts, the redshift interpolated in the tables of the model is refined with Newton's method, using the integral and its analytic derivative with respect to the redshift (e.g. `d d_C / dz = d_H / E(z)`).
+Each Newton step computes one integral; the iteration stops after the first step smaller than `√eps(T) (1 + |z|)`, or after three steps, or if a step would leave the redshift range of the table by more than this tolerance.
+With the default redshift samples, the interpolated redshift is accurate enough that two steps usually suffice.
+
+In round trips redshift → measure → redshift with the default samples, for `10⁻⁴ ≤ z < 10⁴` in flat ΛCDM (`CosmologyPlanck()`), open and closed ΛCDM (`Ωk = ±0.06`) and a w₀wₐCDM cosmology, the largest relative errors of the redshift were `1.4 × 10⁻¹²` for the comoving, transverse comoving and luminosity distances and the conformal time, and `4.5 × 10⁻¹⁰` for the lookback time and the light-travel distance (at `z ≈ 9000`, where the lookback time approaches the age of the Universe).
+For the angular-diameter distance, they grow close to its maximum (`z ≈ 1.6`), where `dz / d d_A` diverges: up to `10⁻⁸` for Planck and `10⁻⁵` for the w₀wₐCDM model, whose last sample before the maximum lies closer to it.
+These are observations, not guaranteed bounds.
+
+# Example
+```julia
+cosmo = CosmologyPlanck()
+d = DistanceComoving(cosmo, Redshift(1.))
+Redshift(d, ConversionQuadrature()) # z = 1, to the accuracy of the integral
+```
+"""
+struct ConversionQuadrature <: AbstractConversionMethod end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@doc """
+	ConversionInterpolation()
+
+Conversion between redshifts and distance or time measures by piecewise cubic Hermite interpolation of the tables of the model, with the exact derivatives of the measures at the samples.
+It costs a binary search in the table and the evaluation of a cubic, independently of the redshift; for `Float64`, it was measured to be 2.6 times faster than the quadrature at `z = 1`, and 7.6 times faster on average for `0.01 ≤ z ≤ 5`.
+
+From redshifts, the comoving distance and the lookback time are interpolated in `ln(1 + z)`, and the other measures follow from them; the observer can be at any redshift of the table.
+To redshifts, `ln(1 + z)` is interpolated as a function of the measure, with slopes limited to keep the interpolation monotonic; this is the default.
+
+The accuracy depends on the redshift samples of the model (keyword `z` of [`CosmologicalModel`](@ref)).
+With the default samples, for `10⁻⁴ ≤ z < 10⁴` in flat ΛCDM (`CosmologyPlanck()`), open and closed ΛCDM (`Ωk = ±0.06`) and a w₀wₐCDM cosmology, the largest relative errors measured, with respect to the integrals, were:
+- measures from redshifts, for a present-day observer: `4.1 × 10⁻⁸`, largest at `z ≈ 0.03`
+- redshifts from the comoving and transverse comoving distances and the conformal time: `5.7 × 10⁻⁸`
+- redshifts from the luminosity distance: `2.1 × 10⁻⁶`, except close to its minimum at negative redshifts
+- redshifts from the lookback time and the light-travel distance: `1.7 × 10⁻⁶`, largest at `z ≈ 5000`, where the lookback time approaches the age of the Universe
+- redshifts from the angular-diameter distance: `1.0 × 10⁻⁵` at `z = 1.4` (Planck), growing to `10⁻²` close to its maximum (`z ≈ 1.6`), where `dz / d d_A` diverges and [`ConversionQuadrature`](@ref) is preferable
+These are observations, not guaranteed bounds.
+For a source and an observer at close redshifts, the measures are differences of two interpolated values, so their relative error grows as the separation decreases (up to `1.6 × 10⁻⁷` for `z₀ = 0.9 z`).
+In `Float32` models, rounding dominates the errors of the measures (about `3 × 10⁻⁷`), and the redshifts from lookback times lose accuracy as the lookback time approaches the age of the Universe (about `10⁻³` at `z = 1000`).
+
+# Exceptions
+- `DomainError` if a redshift or a measure lies outside the range of the tables of the model
+
+# Example
+```julia
+cosmo = CosmologyPlanck()
+DistanceComoving(cosmo, Redshift(1.), ConversionInterpolation()) # d ≈ 3371.5 Mpc
+```
+"""
+struct ConversionInterpolation <: AbstractConversionMethod
+end
+
+
 ###################################################################################################
 #                                        conversion tables                                        #
 ###################################################################################################
@@ -42,14 +131,6 @@ struct ConversionsToRedshift{I, T <: Real}
 end
 
 
-@doc """
-	_interpolationType(toRedshift)
-
-Type `I` of the interpolation objects stored in a `ConversionsToRedshift{I, T}`, used as the third parameter of `CosmologicalModel`.
-"""
-@inline _interpolationType(::ConversionsToRedshift{I}) where {I} = I
-
-
 # ----------------------------------------------------------------------------------------------- #
 #
 @doc """
@@ -80,7 +161,7 @@ end
 	transverseFromComoving(cosmo, dC, dH)
 	transverseFromComovingDerivative(cosmo, dC, dH)
 
-Transverse comoving distance from the line-of-sight comoving distance, following the same definitions as `Cosmology.comoving_transverse_dist`:
+Transverse comoving distance from the line-of-sight comoving distance:
 ```math
 d_M = \begin{cases}
 	d_C & \Omega_k = 0 \\
@@ -89,39 +170,42 @@ d_M = \begin{cases}
 \end{cases}
 ```
 where ``d_H`` is the present-day Hubble distance, and its derivative ``\text{d} d_M / \text{d} d_C``: ``1``, ``\cosh(\sqrt{\Omega_k} d_C / d_H)`` or ``\cos(\sqrt{|\Omega_k|} d_C / d_H)``.
+The case is chosen by the geometry trait of the cosmology, [`Cosmos.getGeometry`](@ref), not by the sign of its field `Ωk`.
 
 # Input
-- `cosmo` [`AbstractCosmology`]: the underlying `Cosmology.jl` object
+- `cosmo` [`AbstractCosmology`]: the background cosmology
 - `dC` [`Real` or `Length`]: the comoving distance
 - `dH` [`Real` or `Length`]: the present-day Hubble distance, in the same units as `dC`
 
 # Output
 - the transverse comoving distance, in the units of `dC`, or its derivative (dimensionless)
 """
-@inline transverseFromComoving(::Cosmology.AbstractFlatCosmology, dC, dH) = dC
+@inline transverseFromComoving(cosmo::AbstractCosmology, dC, dH) = transverseFromComoving(getGeometry(cosmo), cosmo, dC, dH)
+@inline transverseFromComoving(::GeometryFlat, cosmo, dC, dH) = dC
 
-@inline transverseFromComoving(cosmo::Cosmology.AbstractOpenCosmology, dC, dH) = begin
-	sqrtΩk = sqrt(cosmo.Ω_k)
+@inline transverseFromComoving(::GeometryOpen, cosmo, dC, dH) = begin
+	sqrtΩk = sqrt(cosmo.Ωk)
 	return dH * sinh(sqrtΩk * dC / dH) / sqrtΩk
 end
 
-@inline transverseFromComoving(cosmo::Cosmology.AbstractClosedCosmology, dC, dH) = begin
-	sqrtΩk = sqrt(abs(cosmo.Ω_k))
+@inline transverseFromComoving(::GeometryClosed, cosmo, dC, dH) = begin
+	sqrtΩk = sqrt(abs(cosmo.Ωk))
 	return dH * sin(sqrtΩk * dC / dH) / sqrtΩk
 end
 
-@inline transverseFromComovingDerivative(::Cosmology.AbstractFlatCosmology, dC, dH) = one(dC / dH)
-@inline transverseFromComovingDerivative(cosmo::Cosmology.AbstractOpenCosmology, dC, dH) = cosh(sqrt(cosmo.Ω_k) * dC / dH)
-@inline transverseFromComovingDerivative(cosmo::Cosmology.AbstractClosedCosmology, dC, dH) = cos(sqrt(abs(cosmo.Ω_k)) * dC / dH)
+@inline transverseFromComovingDerivative(cosmo::AbstractCosmology, dC, dH) = transverseFromComovingDerivative(getGeometry(cosmo), cosmo, dC, dH)
+@inline transverseFromComovingDerivative(::GeometryFlat, cosmo, dC, dH) = one(dC / dH)
+@inline transverseFromComovingDerivative(::GeometryOpen, cosmo, dC, dH) = cosh(sqrt(cosmo.Ωk) * dC / dH)
+@inline transverseFromComovingDerivative(::GeometryClosed, cosmo, dC, dH) = cos(sqrt(abs(cosmo.Ωk)) * dC / dH)
 
 
 # ----------------------------------------------------------------------------------------------- #
 #
 @doc """
-	buildConversionTables(cosmo, z, T)
+	buildConversionTables(cosmo, z, T, integrator = QuadGKJL())
 
 Tabulate the conversions between redshifts and measures of a cosmology, in both directions.
-Two integrals are computed per sample, the comoving distance and the lookback time, each between consecutive samples and accumulated outwards from the sample closest to `z = 0`, so that no tabulated value is a difference of two large numbers.
+Two integrals are computed per sample with the algorithm `integrator` of Integrals.jl (see [`Cosmos._integrateScaleFactor`](@ref)), the comoving distance and the lookback time, each between consecutive samples and accumulated outwards from the sample closest to `z = 0`, so that no tabulated value is a difference of two large numbers.
 The other measures and the derivatives of all measures with respect to the redshift follow analytically from these integrals and from `E(z)` (see [`Cosmos._measureFromComoving`](@ref)).
 
 The tables from redshifts (`ConversionsFromRedshift`) interpolate the comoving distance and the lookback time in `ln(1 + z)`, with their exact derivatives.
@@ -130,9 +214,10 @@ Each covers the largest range of samples around `z = 0` on which the measure inc
 Samples whose measures coincide in the precision `T` (e.g. lookback times near the age of the Universe in `Float32`) are merged, keeping the lowest redshift.
 
 # Input
-- `cosmo` [`AbstractCosmology`]: the underlying `Cosmology.jl` object
+- `cosmo` [`AbstractCosmology`]: the background cosmology
 - `z` [`AbstractVector`]: redshift samples, in any order (values ≤ -1 and repeated values are discarded; `z` is not mutated)
 - `T` [`Type{<: Real}`]: element type of the tables
+- `integrator` [`SciMLBase.AbstractIntegralAlgorithm`]: the algorithm of Integrals.jl (default `QuadGKJL()`)
 
 # Output
 - `Tuple{ConversionsFromRedshift, ConversionsToRedshift}`
@@ -140,7 +225,7 @@ Samples whose measures coincide in the precision `T` (e.g. lookback times near t
 # Exceptions
 - `ArgumentError` if fewer than two distinct samples are greater than -1
 """
-function buildConversionTables(cosmo::AbstractCosmology, z::AbstractVector, ::Type{T}) where {T <: Real}
+function buildConversionTables(cosmo::AbstractCosmology, z::AbstractVector, ::Type{T}, integrator::AbstractIntegralAlgorithm = QuadGKJL()) where {T <: Real}
 	zSamples = sort!(unique!(filter(>(T(-1)), convert(Vector{T}, z))))
 	n = length(zSamples)
 	n ≥ 2 || throw(ArgumentError("At least two distinct redshift samples greater than -1 are needed, but $(n) were given."))
@@ -148,22 +233,22 @@ function buildConversionTables(cosmo::AbstractCosmology, z::AbstractVector, ::Ty
 	# integrals in double precision (see `_doublePrecision`), rounded to `T` in the tables
 	zDouble = _doublePrecision.(zSamples)
 	i₀ = argmin(abs.(zDouble))
-	dC = fill(ustrip(u"m", Cosmology.comoving_radial_dist(cosmo, zDouble[i₀])), n)
-	tL = fill(ustrip(u"s", _lookbackTimeBetween(cosmo, zDouble[i₀], zero(eltype(zDouble)))), n)
+	dC = fill(ustrip(u"m", _comovingDistance(cosmo, zDouble[i₀], zero(eltype(zDouble)), integrator)), n)
+	tL = fill(ustrip(u"s", _lookbackTimeBetween(cosmo, zDouble[i₀], zero(eltype(zDouble)), integrator)), n)
 	for i ∈ i₀ + 1 : n
-		dC[i] = dC[i - 1] + ustrip(u"m", Cosmology.comoving_radial_dist(cosmo, zDouble[i - 1], zDouble[i]))
-		tL[i] = tL[i - 1] + ustrip(u"s", _lookbackTimeBetween(cosmo, zDouble[i], zDouble[i - 1]))
+		dC[i] = dC[i - 1] + ustrip(u"m", _comovingDistance(cosmo, zDouble[i], zDouble[i - 1], integrator))
+		tL[i] = tL[i - 1] + ustrip(u"s", _lookbackTimeBetween(cosmo, zDouble[i], zDouble[i - 1], integrator))
 	end
 	for i ∈ i₀ - 1 : -1 : 1
-		dC[i] = dC[i + 1] - ustrip(u"m", Cosmology.comoving_radial_dist(cosmo, zDouble[i], zDouble[i + 1]))
-		tL[i] = tL[i + 1] - ustrip(u"s", _lookbackTimeBetween(cosmo, zDouble[i + 1], zDouble[i]))
+		dC[i] = dC[i + 1] - ustrip(u"m", _comovingDistance(cosmo, zDouble[i + 1], zDouble[i], integrator))
+		tL[i] = tL[i + 1] - ustrip(u"s", _lookbackTimeBetween(cosmo, zDouble[i + 1], zDouble[i], integrator))
 	end
 
-	dH = ustrip(u"m", Cosmology.hubble_dist0(cosmo))
-	tH = ustrip(u"s", Cosmology.hubble_time0(cosmo))
+	dH = ustrip(u"m", _hubbleDistanceToday(cosmo))
+	tH = ustrip(u"s", _hubbleTimeToday(cosmo))
 	x = log1p.(zDouble)
-	dC′ = [dH / Cosmology.E(cosmo, zi) for zi ∈ zDouble]
-	tL′ = [tH / ((1 + zi) * Cosmology.E(cosmo, zi)) for zi ∈ zDouble]
+	dC′ = [dH / _scalingFunctionAt(cosmo, zi) for zi ∈ zDouble]
+	tL′ = [tH / ((1 + zi) * _scalingFunctionAt(cosmo, zi)) for zi ∈ zDouble]
 	transverse = [_measureFromComoving(Val(:transverseComoving), cosmo, zDouble[i], dC[i], dC′[i], dH) for i ∈ 1 : n]
 	luminosity = [_measureFromComoving(Val(:luminosity), cosmo, zDouble[i], dC[i], dC′[i], dH) for i ∈ 1 : n]
 	angular = [_measureFromComoving(Val(:angularDiameter), cosmo, zDouble[i], dC[i], dC′[i], dH) for i ∈ 1 : n]
@@ -234,9 +319,11 @@ The knots, values and slopes are rounded to `T`; samples whose knots coincide af
 # Output
 - `ConversionsFromRedshift` or `ConversionsToRedshift`: the tables with element type `T`
 """
-convertTables(::Type{T}, tables::ConversionsFromRedshift) where {T} = ConversionsFromRedshift(_convertTable(T, tables.comoving), _convertTable(T, tables.lookback))
+function convertTables(::Type{T}, tables::ConversionsFromRedshift) where {T}
+	return ConversionsFromRedshift(_convertTable(T, tables.comoving), _convertTable(T, tables.lookback))
+end
 
-convertTables(::Type{T}, tables::ConversionsToRedshift) where {T} = begin
+function convertTables(::Type{T}, tables::ConversionsToRedshift) where {T}
 	return ConversionsToRedshift(
 		_convertTable(T, tables.comoving),
 		_convertTable(T, tables.luminosity),
@@ -253,9 +340,11 @@ end
 
 One table of [`Cosmos.convertTables`](@ref) with element type `T`: an `InterpolationHermite` (tables from redshifts), or a `UnitInterpolation` with monotonic slopes (tables to redshifts).
 """
-_convertTable(::Type{T}, f::InterpolationHermite) where {T} = InterpolationHermite(_strictlyIncreasing(T.(f.knots), T.(f.values), T.(f.slopes))...)
+function _convertTable(::Type{T}, f::InterpolationHermite) where {T}
+	return InterpolationHermite(_strictlyIncreasing(T.(f.knots), T.(f.values), T.(f.slopes))...)
+end
 
-_convertTable(::Type{T}, w::UnitInterpolation) where {T} = begin
+function _convertTable(::Type{T}, w::UnitInterpolation) where {T}
 	knots, values, slopes = _strictlyIncreasing(T.(w.interp.knots), T.(w.interp.values), T.(w.interp.slopes))
 	return UnitInterpolation(InterpolationHermite(knots, values, _monotoneSlopes(knots, values, slopes)), w.unit)
 end
@@ -267,36 +356,41 @@ end
 
 
 const _inputForwardConversion = """
-The method `(U, cosmo, z, z0)` integrates with `Cosmology.jl` at each call ([`ConversionQuadrature`](@ref)), and `(U, cosmo, tables, z, z0)` interpolates the tables of the model ([`ConversionInterpolation`](@ref)).
-They are called by the constructors of the measure types (see [`Cosmos.AbstractDistanceMeasure`](@ref) and [`Cosmos.AbstractTimeMeasure`](@ref)), which convert the result to the element type of the model.
-The source is at redshift `z` and the observer at `z0`, and the result is positive for `z > z0`.
-The two-redshift functions of `Cosmology.jl` take the redshifts in the opposite order, `(cosmo, z₁, z₂)` with `z₁` the observer and `z₂` the source, so they are called with `(cosmo, z0, z)`.
+	The method `(U, cosmo, z, z0, integrator)` integrates with Integrals.jl at each call ([`ConversionQuadrature`](@ref)), with the algorithm `integrator` (see [`Cosmos._integrateScaleFactor`](@ref)), and `(U, cosmo, tables, z, z0)` interpolates the tables of the model ([`ConversionInterpolation`](@ref)).
+	They are called by the constructors of the measure types (see [`Cosmos.AbstractDistanceMeasure`](@ref) and [`Cosmos.AbstractTimeMeasure`](@ref)), which convert the result to the element type of the model.
+	The source is at redshift `z` and the observer at `z0`, and the result is positive for `z > z0`.
 
-# Input
-- `U` [`AbstractUnitSystem`]: the unit system of the result, `ɄnitSys` or `UnitSys`
-- `cosmo` [`AbstractCosmology`]: the underlying `Cosmology.jl` object
-- `tables` [`ConversionsFromRedshift`]: the tables of the model
-- `z` [`Real`]: the redshift of the source
-- `z0` [`Real`]: the redshift of the observer
-"""
+	# Input
+	- `U` [`AbstractUnitSystem`]: the unit system of the result, `ɄnitSys` or `UnitSys`
+	- `cosmo` [`AbstractCosmology`]: the background cosmology of the model
+	- `tables` [`ConversionsFromRedshift`]: the tables of the model
+	- `z` [`Real`]: the redshift of the source
+	- `z0` [`Real`]: the redshift of the observer
+	- `integrator` [`SciMLBase.AbstractIntegralAlgorithm`]: the algorithm of Integrals.jl
+	"""
 
 
 @doc """
-	_redshiftToComovingDistance(U, cosmo, z, z0)
+	_redshiftToComovingDistance(U, cosmo, z, z0, integrator)
 	_redshiftToComovingDistance(U, cosmo, tables, z, z0)
 
-Line-of-sight comoving distance, `Cosmology.comoving_radial_dist(cosmo, z0, z)`.
+Line-of-sight comoving distance (see [`Cosmos._comovingDistance`](@ref)).
 $(_inputForwardConversion)
 # Output
 - `Real`: the distance in m, for `ɄnitSys`
 - `Length`: the distance in Mpc, for `UnitSys`
 """
-@inline _redshiftToComovingDistance(U::AbstractUnitSystem, cosmo, z::Real, z0::Real) = _toUnitSystem(U, Cosmology.comoving_radial_dist(cosmo, _doublePrecision(z0), _doublePrecision(z)), u"m", u"Mpc")
-@inline _redshiftToComovingDistance(U::AbstractUnitSystem, cosmo, tables::ConversionsFromRedshift, z::Real, z0::Real) = _toUnitSystem(U, _tabulatedComovingDistance(tables, z, z0) * u"m", u"m", u"Mpc")
+@inline _redshiftToComovingDistance(U::AbstractUnitSystem, cosmo, z::Real, z0::Real, integrator::AbstractIntegralAlgorithm) = begin
+	return toUnitSystem(U, _comovingDistance(cosmo, z, z0, integrator), u"m", u"Mpc")
+end
+
+@inline _redshiftToComovingDistance(U::AbstractUnitSystem, cosmo, tables::ConversionsFromRedshift, z::Real, z0::Real) = begin
+	return toUnitSystem(U, _tabulatedComovingDistance(tables, z, z0) * u"m", u"m", u"Mpc")
+end
 
 
 @doc """
-	_redshiftToLightTravelDistance(U, cosmo, z, z0)
+	_redshiftToLightTravelDistance(U, cosmo, z, z0, integrator)
 	_redshiftToLightTravelDistance(U, cosmo, tables, z, z0)
 
 Light-travel distance, the speed of light times the time light takes from the source to the observer (see [`Cosmos._lookbackTimeBetween`](@ref)).
@@ -305,60 +399,80 @@ $(_inputForwardConversion)
 - `Real`: the distance in m, for `ɄnitSys`
 - `Length`: the distance in Mpc, for `UnitSys`
 """
-@inline _redshiftToLightTravelDistance(U::AbstractUnitSystem, cosmo, z::Real, z0::Real) = _toUnitSystem(U, _lookbackTimeBetween(cosmo, z, z0) * UnitSys.c_0, u"m", u"Mpc")
-@inline _redshiftToLightTravelDistance(U::AbstractUnitSystem, cosmo, tables::ConversionsFromRedshift, z::Real, z0::Real) = _toUnitSystem(U, _tabulatedLookbackTime(tables, z, z0) * ɄnitSys.c_0 * u"m", u"m", u"Mpc")
+@inline _redshiftToLightTravelDistance(U::AbstractUnitSystem, cosmo, z::Real, z0::Real, integrator::AbstractIntegralAlgorithm) = begin
+	return toUnitSystem(U, _lookbackTimeBetween(cosmo, z, z0, integrator) * UnitSys.c_0, u"m", u"Mpc")
+end
+
+@inline _redshiftToLightTravelDistance(U::AbstractUnitSystem, cosmo, tables::ConversionsFromRedshift, z::Real, z0::Real) = begin
+	return toUnitSystem(U, _tabulatedLookbackTime(tables, z, z0) * ɄnitSys.c_0 * u"m", u"m", u"Mpc")
+end
 
 
 @doc """
-	_redshiftToLuminosityDistance(U, cosmo, z, z0)
+	_redshiftToLuminosityDistance(U, cosmo, z, z0, integrator)
 	_redshiftToLuminosityDistance(U, cosmo, tables, z, z0)
 
 Luminosity distance of a source at `z` for an observer at `z0`:
 
 	d_L = (1 + z) d_M / (1 + z0)²
 
-where `d_M = Cosmology.comoving_transverse_dist(cosmo, z0, z)` is the transverse comoving distance.
+where `d_M` is the transverse comoving distance between `z0` and `z` (see [`Cosmos._comovingDistance`](@ref)).
 It follows from the reciprocity relation `d_L = (1 + z_rel)² d_A`, with the redshift of the source relative to the observer, `1 + z_rel = (1 + z) / (1 + z0)`, and the angular-diameter distance `d_A = d_M / (1 + z)` (see [`Cosmos._redshiftToAngularDiameterDistance`](@ref)).
-For `z0 = 0` it is `Cosmology.luminosity_dist(cosmo, z)`.
+For `z0 = 0` it is `(1 + z) d_M`.
 $(_inputForwardConversion)
 # Output
 - `Real`: the distance in m, for `ɄnitSys`
 - `Length`: the distance in Mpc, for `UnitSys`
 """
-@inline _redshiftToLuminosityDistance(U::AbstractUnitSystem, cosmo, z::Real, z0::Real) = _toUnitSystem(U, Cosmology.comoving_transverse_dist(cosmo, _doublePrecision(z0), _doublePrecision(z)) * (1 + z) / (1 + z0) ^ 2, u"m", u"Mpc")
-@inline _redshiftToLuminosityDistance(U::AbstractUnitSystem, cosmo, tables::ConversionsFromRedshift, z::Real, z0::Real) = _toUnitSystem(U, _tabulatedTransverseComovingDistance(cosmo, tables, z, z0) * (1 + z) / (1 + z0) ^ 2 * u"m", u"m", u"Mpc")
+@inline _redshiftToLuminosityDistance(U::AbstractUnitSystem, cosmo, z::Real, z0::Real, integrator::AbstractIntegralAlgorithm) = begin
+	return toUnitSystem(U, _transverseComovingDistance(cosmo, z, z0, integrator) * (1 + z) / (1 + z0) ^ 2, u"m", u"Mpc")
+end
+
+@inline _redshiftToLuminosityDistance(U::AbstractUnitSystem, cosmo, tables::ConversionsFromRedshift, z::Real, z0::Real) = begin
+	return toUnitSystem(U, _tabulatedTransverseComovingDistance(cosmo, tables, z, z0) * (1 + z) / (1 + z0) ^ 2 * u"m", u"m", u"Mpc")
+end
 
 
 @doc """
-	_redshiftToTransverseComovingDistance(U, cosmo, z, z0)
+	_redshiftToTransverseComovingDistance(U, cosmo, z, z0, integrator)
 	_redshiftToTransverseComovingDistance(U, cosmo, tables, z, z0)
 
-Transverse comoving distance, `Cosmology.comoving_transverse_dist(cosmo, z0, z)`.
+Transverse comoving distance (see [`Cosmos._comovingDistance`](@ref)).
 $(_inputForwardConversion)
 # Output
 - `Real`: the distance in m, for `ɄnitSys`
 - `Length`: the distance in Mpc, for `UnitSys`
 """
-@inline _redshiftToTransverseComovingDistance(U::AbstractUnitSystem, cosmo, z::Real, z0::Real) = _toUnitSystem(U, Cosmology.comoving_transverse_dist(cosmo, _doublePrecision(z0), _doublePrecision(z)), u"m", u"Mpc")
-@inline _redshiftToTransverseComovingDistance(U::AbstractUnitSystem, cosmo, tables::ConversionsFromRedshift, z::Real, z0::Real) = _toUnitSystem(U, _tabulatedTransverseComovingDistance(cosmo, tables, z, z0) * u"m", u"m", u"Mpc")
+@inline _redshiftToTransverseComovingDistance(U::AbstractUnitSystem, cosmo, z::Real, z0::Real, integrator::AbstractIntegralAlgorithm) = begin
+	return toUnitSystem(U, _transverseComovingDistance(cosmo, z, z0, integrator), u"m", u"Mpc")
+end
+
+@inline _redshiftToTransverseComovingDistance(U::AbstractUnitSystem, cosmo, tables::ConversionsFromRedshift, z::Real, z0::Real) = begin
+	return toUnitSystem(U, _tabulatedTransverseComovingDistance(cosmo, tables, z, z0) * u"m", u"m", u"Mpc")
+end
 
 
 @doc """
-	_redshiftToAngularDiameterDistance(U, cosmo, z, z0)
+	_redshiftToAngularDiameterDistance(U, cosmo, z, z0, integrator)
 	_redshiftToAngularDiameterDistance(U, cosmo, tables, z, z0)
 
-Angular-diameter distance, `Cosmology.angular_diameter_dist(cosmo, z0, z)`, the transverse comoving distance divided by `1 + z`.
+Angular-diameter distance, the transverse comoving distance divided by `1 + z` (see [`Cosmos._comovingDistance`](@ref)).
 $(_inputForwardConversion)
 # Output
 - `Real`: the distance in m, for `ɄnitSys`
 - `Length`: the distance in Mpc, for `UnitSys`
 """
-@inline _redshiftToAngularDiameterDistance(U::AbstractUnitSystem, cosmo, z::Real, z0::Real) = _toUnitSystem(U, Cosmology.angular_diameter_dist(cosmo, _doublePrecision(z0), _doublePrecision(z)), u"m", u"Mpc")
-@inline _redshiftToAngularDiameterDistance(U::AbstractUnitSystem, cosmo, tables::ConversionsFromRedshift, z::Real, z0::Real) = _toUnitSystem(U, _tabulatedTransverseComovingDistance(cosmo, tables, z, z0) / (1 + z) * u"m", u"m", u"Mpc")
+@inline _redshiftToAngularDiameterDistance(U::AbstractUnitSystem, cosmo, z::Real, z0::Real, integrator::AbstractIntegralAlgorithm) = begin
+	return toUnitSystem(U, _angularDiameterDistance(cosmo, z, z0, integrator), u"m", u"Mpc")
+end
+
+@inline _redshiftToAngularDiameterDistance(U::AbstractUnitSystem, cosmo, tables::ConversionsFromRedshift, z::Real, z0::Real) = begin
+	return toUnitSystem(U, _tabulatedTransverseComovingDistance(cosmo, tables, z, z0) / (1 + z) * u"m", u"m", u"Mpc")
+end
 
 
 @doc """
-	_redshiftToLookbackTime(U, cosmo, z, z0)
+	_redshiftToLookbackTime(U, cosmo, z, z0, integrator)
 	_redshiftToLookbackTime(U, cosmo, tables, z, z0)
 
 Time light takes from the source to the observer (see [`Cosmos._lookbackTimeBetween`](@ref)).
@@ -367,42 +481,54 @@ $(_inputForwardConversion)
 - `Real`: the time in s, for `ɄnitSys`
 - `Time`: the time in Gyr, for `UnitSys`
 """
-@inline _redshiftToLookbackTime(U::AbstractUnitSystem, cosmo, z::Real, z0::Real) = _toUnitSystem(U, _lookbackTimeBetween(cosmo, z, z0), u"s", u"Gyr")
-@inline _redshiftToLookbackTime(U::AbstractUnitSystem, cosmo, tables::ConversionsFromRedshift, z::Real, z0::Real) = _toUnitSystem(U, _tabulatedLookbackTime(tables, z, z0) * u"s", u"s", u"Gyr")
+@inline _redshiftToLookbackTime(U::AbstractUnitSystem, cosmo, z::Real, z0::Real, integrator::AbstractIntegralAlgorithm) = begin 
+	return toUnitSystem(U, _lookbackTimeBetween(cosmo, z, z0, integrator), u"s", u"Gyr")
+end
+
+@inline _redshiftToLookbackTime(U::AbstractUnitSystem, cosmo, tables::ConversionsFromRedshift, z::Real, z0::Real) = begin
+	return toUnitSystem(U, _tabulatedLookbackTime(tables, z, z0) * u"s", u"s", u"Gyr")
+end
 
 
 @doc """
-	_redshiftToConformalTime(U, cosmo, z, z0)
+	_redshiftToConformalTime(U, cosmo, z, z0, integrator)
 	_redshiftToConformalTime(U, cosmo, tables, z, z0)
 
-Conformal time, the comoving distance `Cosmology.comoving_radial_dist(cosmo, z0, z)` divided by the speed of light.
+Conformal time, the comoving distance (see [`Cosmos._comovingDistance`](@ref)) divided by the speed of light.
 $(_inputForwardConversion)
 # Output
 - `Real`: the time in s, for `ɄnitSys`
 - `Time`: the time in yr, for `UnitSys`
 """
-@inline _redshiftToConformalTime(U::AbstractUnitSystem, cosmo, z::Real, z0::Real) = _toUnitSystem(U, Cosmology.comoving_radial_dist(cosmo, _doublePrecision(z0), _doublePrecision(z)) / UnitSys.c_0, u"s", u"yr")
-@inline _redshiftToConformalTime(U::AbstractUnitSystem, cosmo, tables::ConversionsFromRedshift, z::Real, z0::Real) = _toUnitSystem(U, _tabulatedComovingDistance(tables, z, z0) / ɄnitSys.c_0 * u"s", u"s", u"yr")
+@inline _redshiftToConformalTime(U::AbstractUnitSystem, cosmo, z::Real, z0::Real, integrator::AbstractIntegralAlgorithm) = begin
+	return toUnitSystem(U, _comovingDistance(cosmo, z, z0, integrator) / UnitSys.c_0, u"s", u"yr")
+end
+
+@inline _redshiftToConformalTime(U::AbstractUnitSystem, cosmo, tables::ConversionsFromRedshift, z::Real, z0::Real) = begin
+	return toUnitSystem(U, _tabulatedComovingDistance(tables, z, z0) / ɄnitSys.c_0 * u"s", u"s", u"yr")
+end
 
 
 # ----------------------------------------------------------------------------------------------- #
 #
 @doc """
-	_lookbackTimeBetween(cosmo, z, z0)
+	_lookbackTimeBetween(cosmo, z, z0, integrator)
 
 Time light takes from a source at redshift `z` to an observer at `z0`, as a single integral over the scale factor:
 
 	t = t_H ∫ da / (a E(a))
 
 from `a = 1 / (1 + z)` to `a0 = 1 / (1 + z0)`, with `t_H` the present-day Hubble time.
-It uses the internal function `Cosmology.T` of `Cosmology.jl`, the integral of `Cosmology.lookback_time`, and equals `Cosmology.lookback_time(cosmo, z)` bit by bit for `z0 = 0` and double-precision redshifts (the limits are converted to double precision, see [`Cosmos._doublePrecision`](@ref)).
+It is computed by [`Cosmos._integrateScaleFactor`](@ref) with the integrand [`Cosmos._comovingIntegrand`](@ref) and the algorithm `integrator` of Integrals.jl, with the limits converted to double precision (see [`Cosmos._scaleFactorDouble`](@ref)).
 A single integral, instead of the difference of two lookback times, halves the cost and avoids cancellation for close redshifts.
 It serves [`Cosmos._redshiftToLookbackTime`](@ref), [`Cosmos._redshiftToLightTravelDistance`](@ref) and [`Cosmos.buildConversionTables`](@ref).
 
 # Output
 - `Time`: the time, in Gyr
 """
-@inline _lookbackTimeBetween(cosmo, z::Real, z0::Real) = Cosmology.hubble_time0(cosmo) * Cosmology.T(cosmo, Cosmology.scale_factor(_doublePrecision(z)), Cosmology.scale_factor(_doublePrecision(z0)))
+@inline _lookbackTimeBetween(cosmo, z::Real, z0::Real, integrator::AbstractIntegralAlgorithm) = begin
+	return _hubbleTimeToday(cosmo) * _integrateScaleFactor(_lookbackIntegrand, cosmo, _scaleFactorDouble(z), _scaleFactorDouble(z0), integrator)
+end
 
 
 @doc """
@@ -413,9 +539,17 @@ It serves [`Cosmos._redshiftToLookbackTime`](@ref), [`Cosmos._redshiftToLightTra
 Comoving distance (m), lookback time (s) and transverse comoving distance (m) between a source at `z` and an observer at `z0`, from the tables of a model: the difference of the interpolated values at `z` and `z0` (the value at `z0 = 0` is not interpolated, since it is zero).
 They serve the methods of the forward conversions that use the tables.
 """
-@inline _tabulatedComovingDistance(tables::ConversionsFromRedshift, z::Real, z0::Real) = iszero(z0) ? _tabulatedAt(tables.comoving, z) : _tabulatedAt(tables.comoving, z) - _tabulatedAt(tables.comoving, z0)
-@inline _tabulatedLookbackTime(tables::ConversionsFromRedshift, z::Real, z0::Real) = iszero(z0) ? _tabulatedAt(tables.lookback, z) : _tabulatedAt(tables.lookback, z) - _tabulatedAt(tables.lookback, z0)
-@inline _tabulatedTransverseComovingDistance(cosmo, tables::ConversionsFromRedshift, z::Real, z0::Real) = transverseFromComoving(cosmo, _tabulatedComovingDistance(tables, z, z0), ustrip(u"m", Cosmology.hubble_dist0(cosmo)))
+@inline _tabulatedComovingDistance(tables::ConversionsFromRedshift, z::Real, z0::Real) = begin
+	return iszero(z0) ? _tabulatedAt(tables.comoving, z) : _tabulatedAt(tables.comoving, z) - _tabulatedAt(tables.comoving, z0)
+end
+
+@inline _tabulatedLookbackTime(tables::ConversionsFromRedshift, z::Real, z0::Real) = begin
+	return iszero(z0) ? _tabulatedAt(tables.lookback, z) : _tabulatedAt(tables.lookback, z) - _tabulatedAt(tables.lookback, z0)
+end
+
+@inline _tabulatedTransverseComovingDistance(cosmo, tables::ConversionsFromRedshift, z::Real, z0::Real) = begin
+	return transverseFromComoving(cosmo, _tabulatedComovingDistance(tables, z, z0), ustrip(u"m", _hubbleDistanceToday(cosmo)))
+end
 
 
 @doc """
@@ -444,20 +578,21 @@ end
 
 
 @doc """
-	inverseRedshift(method, cosmo, table, key, q)
+	inverseRedshift(method, cosmo, table, key, q, integrator)
 
 Redshift of a source whose measure, for a present-day observer, is `q` (a plain number in the S.I. unit of the table, or a `Unitful` quantity).
 With [`ConversionInterpolation`](@ref), it is interpolated in the table, `z = exp(x) - 1` with `x = table(q)`.
-With [`ConversionQuadrature`](@ref), the interpolated redshift is refined by Newton's method, `z → z - (q(z) - q) / q′(z)`, with the measure `q(z)` integrated by `Cosmology.jl` and its analytic derivative `q′(z)` (see [`Cosmos._measureAndSlope`](@ref)).
+With [`ConversionQuadrature`](@ref), the interpolated redshift is refined by Newton's method, `z → z - (q(z) - q) / q′(z)`, with the measure `q(z)` integrated by Integrals.jl with the algorithm `integrator` and its analytic derivative `q′(z)` (see [`Cosmos._measureAndSlope`](@ref)).
 The iteration stops after the first step smaller than `√eps (1 + |z|)` in the precision of the redshift, or after three steps, or before a step that would leave the redshift range of the table by more than this tolerance (e.g. beyond the maximum of the angular-diameter distance).
 The tolerance at the ends of the range admits roots on the first or last sample, which the step reaches only up to rounding.
 
 # Input
 - `method` [`AbstractConversionMethod`]: the method
-- `cosmo` [`AbstractCosmology`]: the underlying `Cosmology.jl` object
+- `cosmo` [`AbstractCosmology`]: the background cosmology of the model
 - `table` [`UnitInterpolation`]: the table of the measure (a field of `ConversionsToRedshift`)
 - `key` [`Val`]: the name of the table, e.g. `Val(:comoving)`
 - `q` [`Real` or `Unitful.Quantity`]: the measure
+- `integrator` [`SciMLBase.AbstractIntegralAlgorithm`]: the algorithm of Integrals.jl (ignored by `ConversionInterpolation`)
 
 # Output
 - `Real`: the redshift
@@ -465,41 +600,43 @@ The tolerance at the ends of the range admits roots on the first or last sample,
 # Exceptions
 - `DomainError` if `q` lies outside the range of the table
 """
-@inline inverseRedshift(::ConversionInterpolation, cosmo, table::UnitInterpolation, ::Val, q) = expm1(table(q))
+@inline inverseRedshift(::ConversionInterpolation, cosmo, table::UnitInterpolation, ::Val, q, ::AbstractIntegralAlgorithm) = expm1(table(q))
 
-function inverseRedshift(::ConversionQuadrature, cosmo, table::UnitInterpolation, key::Val, q)
+function inverseRedshift(::ConversionQuadrature, cosmo, table::UnitInterpolation, key::Val, q, integrator::AbstractIntegralAlgorithm)
 	qTable = _toTableUnits(table, q)
 	z = expm1(table(qTable))
 	tolerance = sqrt(eps(typeof(z)))
 	zMin = expm1(first(table.interp.values))
 	zMax = expm1(last(table.interp.values))
+
 	for _ ∈ 1 : 3
-		value, slope = _measureAndSlope(key, cosmo, z)
+		value, slope = _measureAndSlope(key, cosmo, z, integrator)
 		Δz = (value - qTable) / slope
 		zNew = z - Δz
 		(isfinite(zNew) && -1 < zNew && zMin - tolerance * (1 + abs(zMin)) ≤ zNew ≤ zMax + tolerance * (1 + abs(zMax))) || break
 		z = oftype(z, zNew)
 		abs(Δz) ≤ tolerance * (1 + abs(z)) && break
 	end
+
 	return z
 end
 
 
 @doc """
-	_measureAndSlope(key, cosmo, z)
+	_measureAndSlope(key, cosmo, z, integrator)
 
 Measure tabulated as `key` (e.g. `Val(:luminosity)`), for a source at `z` and a present-day observer, and its derivative with respect to `z`, in S.I. units.
-The comoving distance or the lookback time is integrated by `Cosmology.jl`; the other measures and the derivatives follow analytically (see [`Cosmos._measureFromComoving`](@ref)), with `d t_L / dz = t_H / ((1 + z) E(z))` for the lookback time.
+The comoving distance or the lookback time is integrated by Integrals.jl with the algorithm `integrator` (see [`Cosmos._comovingDistance`](@ref) and [`Cosmos._lookbackTimeBetween`](@ref)); the other measures and the derivatives follow analytically (see [`Cosmos._measureFromComoving`](@ref)), with `d t_L / dz = t_H / ((1 + z) E(z))` for the lookback time.
 It serves [`Cosmos.inverseRedshift`](@ref).
 """
-@inline _measureAndSlope(::Val{:lookback}, cosmo, z::Real) = begin
-	tH = ustrip(u"s", Cosmology.hubble_time0(cosmo))
-	return ustrip(u"s", _lookbackTimeBetween(cosmo, z, zero(z))), tH / ((1 + z) * Cosmology.E(cosmo, z))
+@inline _measureAndSlope(::Val{:lookback}, cosmo, z::Real, integrator::AbstractIntegralAlgorithm) = begin
+	tH = ustrip(u"s", _hubbleTimeToday(cosmo))
+	return ustrip(u"s", _lookbackTimeBetween(cosmo, z, zero(z), integrator)), tH / ((1 + z) * _scalingFunctionAt(cosmo, z))
 end
 
-@inline _measureAndSlope(key::Val, cosmo, z::Real) = begin
-	dH = ustrip(u"m", Cosmology.hubble_dist0(cosmo))
-	return _measureFromComoving(key, cosmo, z, ustrip(u"m", Cosmology.comoving_radial_dist(cosmo, _doublePrecision(z))), dH / Cosmology.E(cosmo, z), dH)
+@inline _measureAndSlope(key::Val, cosmo, z::Real, integrator::AbstractIntegralAlgorithm) = begin
+	dH = ustrip(u"m", _hubbleDistanceToday(cosmo))
+	return _measureFromComoving(key, cosmo, z, ustrip(u"m", _comovingDistance(cosmo, z, zero(z), integrator)), dH / _scalingFunctionAt(cosmo, z), dH)
 end
 
 
@@ -516,6 +653,7 @@ Distance tabulated as `key` and its derivative with respect to `z`, from the com
 - `Tuple{Real, Real}`: the distance and its derivative
 """
 @inline _measureFromComoving(::Val{:comoving}, cosmo, z::Real, dC, dC′, dH) = (dC, dC′)
+
 @inline _measureFromComoving(::Val{:transverseComoving}, cosmo, z::Real, dC, dC′, dH) = (transverseFromComoving(cosmo, dC, dH), transverseFromComovingDerivative(cosmo, dC, dH) * dC′)
 
 @inline _measureFromComoving(::Val{:luminosity}, cosmo, z::Real, dC, dC′, dH) = begin

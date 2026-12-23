@@ -61,9 +61,9 @@ const UnitSys = UnitfullSystem()
 # ----------------------------------------------------------------------------------------------- #
 #
 @doc """
-	_toUnitSystem(U, x, unitSI, unit)
+	toUnitSystem(U, x, unitSI, unit)
 
-Express the `Unitful` quantity `x` (e.g., a result of `Cosmology.jl`) in the unit system `U`.
+Express the `Unitful` quantity `x` (e.g., a quantity computed by the integrals of this package) in the unit system `U`.
 For `UnitSys`, `x` is converted to `unit`, usually a unit customary in cosmology (e.g., Mpc or Gyr).
 For `ɄnitSys`, `x` is converted to the S.I. unit `unitSI` and stripped.
 
@@ -77,8 +77,8 @@ For `ɄnitSys`, `x` is converted to the S.I. unit `unitSI` and stripped.
 - `Real`: the value in `unitSI`, for `ɄnitSys`
 - `AbstractQuantity`: the quantity in `unit`, for `UnitSys`
 """
-@inline _toUnitSystem(::UnitfullSystem, x::AbstractQuantity, ::Units, unit::Units) = uconvert(unit, x)
-@inline _toUnitSystem(::UnitlessSystem, x::AbstractQuantity, unitSI::Units, ::Units) = ustrip(unitSI, x)
+@inline toUnitSystem(::UnitfullSystem, x::AbstractQuantity, ::Units, unit::Units) = uconvert(unit, x)
+@inline toUnitSystem(::UnitlessSystem, x::AbstractQuantity, unitSI::Units, ::Units) = ustrip(unitSI, x)
 
 
 # ----------------------------------------------------------------------------------------------- #
@@ -86,8 +86,8 @@ For `ɄnitSys`, `x` is converted to the S.I. unit `unitSI` and stripped.
 @doc """
 	_doublePrecision(z)
 
-Redshift `z` converted to at least double precision (`Float64`, or a wider type such as `BigFloat`), to be passed to the integrals of `Cosmology.jl`.
-`Cosmology.jl` integrates in the precision of the integration limits, with the relative tolerance `√eps` of that precision, so the integrals of a `Float32` model would be accurate only to about 10⁻⁵.
+Redshift `z` converted to at least double precision (`Float64`, or a wider type such as `BigFloat`), to form the limits of the integrals passed to Integrals.jl.
+The integrals are computed in the precision of the integration limits, with the relative tolerance `√eps` of that precision (see `Cosmos._integrateScaleFactor`), so the integrals of a `Float32` model would be accurate only to about 10⁻⁵.
 With double-precision limits, they are accurate to the rounding of the result to the element type of the model; the parameters of the cosmology are unchanged.
 For `Float64` and wider types, `z` is returned unchanged.
 """

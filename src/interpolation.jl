@@ -6,7 +6,7 @@
 Piecewise cubic Hermite interpolation of the samples ``(x_k, y_k)`` with slopes ``s_k = \text{d} y / \text{d} x``.
 On ``[x_k, x_{k + 1}]``, with ``h = x_{k + 1} - x_k``, ``t = (x - x_k) / h`` and ``u = 1 - t``,
 ```math
-y(x) = u^2 \left[ (1 + 2 t) y_k + t h s_k \right] + t^2 \left[ (3 - 2 t) y_{k + 1} - u h s_{k + 1} \right] .
+	y(x) = u^2 \left[ (1 + 2 t) y_k + t h s_k \right] + t^2 \left[ (3 - 2 t) y_{k + 1} - u h s_{k + 1} \right] .
 ```
 The interpolation passes through the samples with the given slopes, and reproduces cubic polynomials exactly.
 If the slopes are the exact derivatives of a function with a continuous fourth derivative, the error on an interval is at most ``h^4 \max |y^{(4)}| / 384``.
@@ -28,10 +28,18 @@ struct InterpolationHermite{T <: Real}
 
 	InterpolationHermite(knots::Vector{T}, values::Vector{T}, slopes::Vector{T}) where {T <: Real} = begin
 		n = length(knots)
-		n ≥ 2 || throw(ArgumentError("An interpolation needs at least two knots, but $(n) were given."))
-		length(values) == n && length(slopes) == n || throw(DimensionMismatch("There are $(n) knots, $(length(values)) values and $(length(slopes)) slopes, but they must be equally many."))
+		if n < 2
+			throw(ArgumentError("An interpolation needs at least two knots, but $(n) were given."))
+		end
+		if length(values) ≠ n || length(slopes) ≠ n
+			throw(DimensionMismatch("There are $(n) knots, $(length(values)) values and $(length(slopes)) slopes, but they must be equally many."))
+		end
+
 		i = findfirst(k -> ! (knots[k] < knots[k + 1]), 1 : n - 1)
-		isnothing(i) || throw(ArgumentError("The knots of an interpolation must be strictly increasing, but knots $(i) and $(i + 1) are $(knots[i]) and $(knots[i + 1])."))
+		if ! isnothing(i)
+			throw(ArgumentError("The knots of an interpolation must be strictly increasing, but knots $(i) and $(i + 1) are $(knots[i]) and $(knots[i + 1])."))
+		end
+
 		return new{T}(knots, values, slopes)
 	end
 end
@@ -143,11 +151,15 @@ function _monotoneSlopes(knots::AbstractVector, values::AbstractVector, slopes::
 	n = length(knots)
 	Δ = [(values[k + 1] - values[k]) / (knots[k + 1] - knots[k]) for k ∈ 1 : n - 1]
 	i = findfirst(δ -> ! (δ ≥ 0), Δ)
-	isnothing(i) || throw(ArgumentError("Monotonic slopes need non-decreasing values, but values $(i) and $(i + 1) are $(values[i]) and $(values[i + 1])."))
+	if ! isnothing(i)
+		throw(ArgumentError("Monotonic slopes need non-decreasing values, but values $(i) and $(i + 1) are $(values[i]) and $(values[i + 1])."))
+	end
 
 	s = collect(slopes)
 	for k ∈ 1 : n
-		(isfinite(s[k]) && s[k] ≥ 0) || (s[k] = _slopeSteffen(knots, Δ, k))
+		if ! isfinite(s[k]) || s[k] < 0
+			s[k] = _slopeSteffen(knots, Δ, k)
+		end
 	end
 
 	for k ∈ 1 : n - 1
@@ -173,8 +185,8 @@ end
 	_slopeSteffen(knots, Δ, k)
 
 Slope at the knot `k` of Steffen's monotonic interpolation, from the secants `Δ` of the intervals: the secant of the adjacent interval at the first and last knots, and otherwise
-```
-(sign(Δₖ₋₁) + sign(Δₖ)) min(|Δₖ₋₁|, |Δₖ|, |p| / 2)
+```math
+	(sign(Δₖ₋₁) + sign(Δₖ)) min(|Δₖ₋₁|, |Δₖ|, |p| / 2)
 ```
 where `p` is the slope at the knot of the parabola through the knot and its two neighbours.
 It serves [`Cosmos._monotoneSlopes`](@ref).
