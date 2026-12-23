@@ -4,19 +4,22 @@ using PrecompileTools
 using Printf
 using Reexport
 using UnitToggler
-@reexport using Cosmonstants
+using Cosmonstants
 @reexport using Unitful 
 @reexport using UnitfulAstro
 
-import Cosmology
-import Cosmology:
-	AbstractCosmology,
-	OpenLCDM, 
-	ClosedLCDM, 
-	FlatLCDM,
-	OpenWCDM, 
-	ClosedWCDM, 
-	FlatWCDM
+import Integrals:
+	IntegralFunction,
+	IntegralProblem,
+	QuadGKJL,
+	SciMLBase,
+	solve
+import Integrals.SciMLBase:
+	AbstractIntegralAlgorithm
+import Roots:
+	A42,
+	Bisection,
+	find_zero
 import Unitful:
 	𝐋,
 	𝐓,
@@ -32,14 +35,17 @@ import UnitToggler:
 
 
 include("common.jl")
-include("cosmologyExtensions.jl")
+include("geometry.jl")
+include("darkMatter.jl")
+include("backgrounds.jl")
+include("darkEnergy.jl")
 include("redshift.jl")
 include("interpolation.jl")
-include("conversionMethods.jl")
-include("redshiftConversions.jl")
+include("helpers.jl")
 include("cosmologicalModel.jl")
+include("integrals.jl")
 include("defaultCosmology.jl")
-include("background.jl")
+include("expansion.jl")
 include("densities.jl")
 include("distanceTime.jl")
 include("io.jl")

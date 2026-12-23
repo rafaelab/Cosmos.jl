@@ -1,33 +1,33 @@
 # ----------------------------------------------------------------------------------------------- #
 #
-# compiles the common calls (Float64 models, both unit systems) when the package is precompiled, to reduce the latency of their first call
+# compiles the common calls (Float64 models, with and without tables, both unit systems) when the package is precompiled, to reduce the latency of their first call
 @setup_workload begin
 	distances = (DistanceComoving, DistanceTransverseComoving, DistanceAngularDiameter, DistanceLuminosity, DistanceLightTravel)
 	times = (TimeLookback, TimeConformal)
-	backgroundFunctions = (hubbleParameter, hubbleDistance, hubbleTime, ageOfUniverse, comovingVolume, comovingVolumeElement, comovingElement)
+	expansionFunctions = (computeHubbleParameter, computeHubbleDistance, computeHubbleTime, computeAgeOfUniverse, computeComovingVolume, computeComovingVolumeElement)
 	densityFunctions = (computeCriticalDensity, computeMatterDensity, computeRadiationDensity, computeCurvatureDensity, computeDarkEnergyDensity)
 
 	@compile_workload begin
 		cosmo = CosmologyPlanck()
+		cosmoTabulated = CosmologyPlanck(; tabulateData = true)
 		z = Redshift(1.)
 		z0 = Redshift(0.5)
 		for U ∈ (ɄnitSys, UnitSys)
-			for family ∈ (distances, times), M ∈ family
-				x = M(U, cosmo, z)
-				M(U, cosmo, z, z0)
-				M(U, cosmo, z, ConversionInterpolation())
+			for model ∈ (cosmo, cosmoTabulated), family ∈ (distances, times), M ∈ family
+				x = M(U, model, z)
+				M(U, model, z, z0)
 				Redshift(x)
-				Redshift(x, ConversionQuadrature())
 				ScaleFactor(x)
-				convert(first(family) === M ? last(family) : first(family), x)
+				(first(family) === M ? last(family) : first(family))(x)
 			end
-			for f ∈ backgroundFunctions
+			for f ∈ expansionFunctions
 				f(U, cosmo, 1.)
 			end
-			hubbleConstant(U, cosmo)
-			ageOfUniverse(U, cosmo)
+			getHubbleConstant(U, cosmo)
+			computeAgeOfUniverse(U, cosmo)
 			for f ∈ densityFunctions
-				f(U, cosmo; z = 1.)
+				f(U, cosmo)
+				f(U, cosmo, 1.)
 			end
 		end
 		DistanceComoving(cosmo, 3e25)
@@ -35,6 +35,7 @@
 		TimeLookback(cosmo, 1e17)
 		TimeLookback(cosmo, 1. * u"Gyr")
 		show(IOBuffer(), cosmo)
+		show(IOBuffer(), MIME"text/plain"(), cosmo)
 	end
 end
 

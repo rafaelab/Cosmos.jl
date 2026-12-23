@@ -13,11 +13,25 @@ Cosmos.ɄnitSys
 Cosmos.UnitSys
 ```
 
+## Background, dark energy, dark matter, and geometry
+
+```@autodocs
+Modules = [Cosmos]
+Pages = ["backgrounds.jl", "darkEnergy.jl", "darkMatter.jl", "geometry.jl"]
+Private = false
+```
+
 ## Cosmological models
 
 ```@autodocs
 Modules = [Cosmos]
-Pages = ["cosmologicalModel.jl", "defaultCosmology.jl"]
+Pages = ["cosmologicalModel.jl"]
+Private = false
+```
+
+```@autodocs
+Modules = [Cosmos]
+Pages = ["defaultCosmology.jl"]
 ```
 
 ## Redshift and scale factor
@@ -25,6 +39,7 @@ Pages = ["cosmologicalModel.jl", "defaultCosmology.jl"]
 ```@autodocs
 Modules = [Cosmos]
 Pages = ["redshift.jl"]
+Private = false
 ```
 
 ## Distance and time measures
@@ -32,21 +47,15 @@ Pages = ["redshift.jl"]
 ```@autodocs
 Modules = [Cosmos]
 Pages = ["distanceTime.jl"]
-Filter = t -> t !== Cosmos._measureFamilies && t !== Cosmos._toStorage && t !== Cosmos._forwardConversion
+Filter = t -> t !== Cosmos._measureFamilies && t !== Cosmos._checkObserver && t !== getfield(Cosmos, Symbol("@measureType")) && t !== getfield(Cosmos, Symbol("@measureConversions"))
 ```
 
-## Conversion methods
+## Expansion rate and ages
 
 ```@autodocs
 Modules = [Cosmos]
-Pages = ["conversionMethods.jl"]
-```
-
-## Background quantities
-
-```@autodocs
-Modules = [Cosmos]
-Pages = ["background.jl"]
+Pages = ["expansion.jl"]
+Private = false
 ```
 
 ## Densities
@@ -54,5 +63,4 @@ Pages = ["background.jl"]
 ```@autodocs
 Modules = [Cosmos]
 Pages = ["densities.jl"]
-Filter = t -> t !== Cosmos._toPreferredUnits
 ```

@@ -4,13 +4,14 @@
 [![Documentation](https://img.shields.io/badge/docs-stable-blue.svg)](https://rafaelab.github.io/Cosmos.jl/index.html)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-Pragmatic helpers for cosmology that wrap [Cosmology.jl](https://github.com/JuliaAstro/Cosmology.jl) and expose default conversions, rich distance/time value types, and typed helpers for common Planck-like models.
+Pragmatic helpers for cosmology with native background models, default conversions, rich distance/time value types, and typed helpers for common Planck-like models.
 
 ## Features
 
-- `CosmologicalModel` keeps planck-compatible defaults, cached interpolation tables (redshift ↔ distance/time), and guards for optional parameters (e.g., baryons).
+- `CosmologicalModel` keeps Planck-compatible defaults and guards for optional parameters (e.g., baryons).
+- By default, a model integrates directly: measures from redshifts and redshifts from measures are computed with the integrals of the expansion rate, at any `z > -1`.
+- With `tabulateData = true`, the model builds interpolation tables (redshift ↔ distance/time) over `tabulationRange = (zMin, zMax)` (default `(0, 10_000)`), and every conversion interpolates them: faster and allocation-free, but only within the tables.
 - Distance/time wrappers such as `DistanceComoving`, `DistanceLightTravel`, `TimeLookback`, and `TimeConformal` work with `Redshift`/`ScaleFactor` conversions out of the box.
-- Concretely typed conversion tables keep lookups fast, type-stable and allocation-free.
 - `CosmologyPlanck()` seeds the default cosmology, so you can build conversions without wiring up parameters manually.
 - Every measure and background function returns Unitful quantities by default, or plain numbers in S.I. units when it is given the unit system `Cosmos.ɄnitSys` as first argument (see [Units](#units)).
 
@@ -52,26 +53,33 @@ dt = DistanceLightTravel(cosmo, z, z0)
 `DistanceXXX(cosmo, z)` is the distance of a source at redshift `z` from a present-day observer (`z0 = 0`).
 All measures are positive for a source farther than the observer (`z > z0`), negative for a nearer one, and zero for `z = z0`.
 
-Conversions from redshifts to measures evaluate the integrals of Cosmology.jl directly.
-Conversions from measures to redshifts (`Redshift(d)`, and conversions between measures) use monotonic cubic interpolation tables that each `CosmologicalModel` builds once, so they cost a table lookup.
-A conversion method as last argument swaps the two strategies: `ConversionInterpolation()` interpolates the tables for a measure as well, which is a few times faster, and `ConversionQuadrature()` refines an interpolated redshift with Newton's method, to the accuracy of the integrals:
+## Integration and tables
+
+By default, a model has no tables: measures from redshifts, and redshifts from measures (`Redshift(d)`, and conversions between measures), are computed by integrating the expansion rate with Integrals.jl.
+This works for any `z > -1`, but each conversion evaluates integrals, so `Redshift(d)` is slower and allocates.
+
+The keyword `tabulateData = true` builds, once, monotonic cubic interpolation tables of the comoving distance and the lookback time over the redshifts `tabulationRange = (zMin, zMax)`, with `-1 < zMin ≤ 0 < zMax < ∞` (default `(0, 10_000)`).
+The model then interpolates them in both directions, which is faster but limited to the tables:
 
 ```julia
-d = DistanceComoving(cosmo, Redshift(1.), ConversionInterpolation()) # relative error ≲ 10⁻⁷
-z = Redshift(d, ConversionQuadrature()) # relative error ≲ 10⁻¹²
+cosmo = CosmologyPlanck(tabulateData = true)
+cosmoWide = CosmologicalModel(0.7, 0.3; tabulateData = true, tabulationRange = (-0.5, 1e5))
+d = DistanceComoving(cosmo, Redshift(1.))
+z = Redshift(d)
 ```
 
-With the default tables, redshifts interpolated from distances and times have relative errors of a few 10⁻⁶ at most, except for the angular-diameter distance close to its maximum (z ≈ 1.6), where the inverse is ill-conditioned; the docstrings of `ConversionInterpolation` and `ConversionQuadrature` list the measured errors.
+Redshifts outside the tables throw a `DomainError`.
+The docstring of `CosmologicalModel` describes the keywords, and the internals page of the documentation the tables.
 
 ## Units
 
-By default, distances are `Unitful` quantities in Mpc and times in yr; background functions return customary units (`hubbleParameter` in km s⁻¹ Mpc⁻¹, `ageOfUniverse` in Gyr, `comovingVolume` in Gpc³).
+By default, distances are `Unitful` quantities in Mpc and times in yr; background functions return customary units (`computeHubbleParameter` in km s⁻¹ Mpc⁻¹, `computeAgeOfUniverse` in Gyr, `computeComovingVolume` in Gpc³).
 With the unit system `Cosmos.ɄnitSys` as first argument, the same functions return plain numbers in S.I. units:
 
 ```julia
 d = DistanceComoving(Cosmos.ɄnitSys, cosmo, Redshift(1.)) # d.value ≈ 1.04e26, in metres
 t = TimeLookback(Cosmos.ɄnitSys, cosmo, Redshift(1.)) # t.value ≈ 2.48e17, in seconds
-H = hubbleParameter(Cosmos.ɄnitSys, cosmo, 1.) # in s⁻¹
+H = computeHubbleParameter(Cosmos.ɄnitSys, cosmo, 1.) # in s⁻¹
 ```
 
 A plain number given as a distance or time is an S.I. value: `DistanceComoving(cosmo, 1e26)` is 10²⁶ m.

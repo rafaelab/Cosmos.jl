@@ -4,11 +4,12 @@ version = "2.0.0"
 authors = ["Rafael <rafaelab@users.noreply.github.com>"]
 
 [deps]
-Cosmology = "76746363-e552-5dba-9a5a-cef6fa9cc5ab"
 Cosmonstants = "e0d7c536-3de7-4c2b-9b69-05e39c337d9a"
+Integrals = "de52edbc-65ea-441a-8357-d3a637375a31"
 PrecompileTools = "aea7be01-6a6a-4083-8856-8a6e6704d82a"
 Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
 Reexport = "189a3867-3050-52da-a836-e630ba90ab69"
+Roots = "f2b01f46-fcfa-551c-844a-d8ac1e96c665"
 UnitToggler = "39985c02-4740-4dd2-8614-c18e272681f0"
 Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
 UnitfulAstro = "6112ee07-acf9-5e0f-b108-d242c714bf9f"
@@ -20,16 +21,19 @@ UnitToggler = {rev = "main", url = "https://github.com/rafaelab/UnitToggler.jl"}
 [compat]
 Cosmology = "1.0"
 Cosmonstants = "1.5"
+Integrals = "5.4"
 PrecompileTools = "1"
 Printf = "1"
 Reexport = "1.2"
+Roots = "3.0.18"
 UnitToggler = "0.2"
 Unitful = "1.21 - 1.28"
 UnitfulAstro = "1.2"
 julia = "1.11"
 
 [extras]
+Cosmology = "76746363-e552-5dba-9a5a-cef6fa9cc5ab"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
-test = ["Test"]
+test = ["Test", "Cosmology"]

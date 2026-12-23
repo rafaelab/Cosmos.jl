@@ -2,7 +2,7 @@
 #
 @doc """
 Global reference holding the default cosmological model.
-It is typed as `CosmologicalModel` (instead of `Any`) so that the model can be of any geometry or precision while reads are still inferred as a `CosmologicalModel`.
+It is typed as `CosmologicalModel` (instead of `Any`) so that the model can be of any model or precision while reads are still inferred as a `CosmologicalModel`.
 Calls that rely on the default model pay one dynamic dispatch; in hot loops, pass the cosmology explicitly.
 """
 const defaultCosmologyRef = Ref{CosmologicalModel}()
