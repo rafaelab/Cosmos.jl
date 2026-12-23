@@ -13,7 +13,7 @@
 	@test computeCurvatureDensity(cosmo) == 0. * ρc
 
 	# ρc(z) = ρc(0) E²(z)
-	@test isapprox(computeCriticalDensity(cosmo; z = 1.), ρc * scalingFunctionHubbleParameter(cosmo, 1.) ^ 2; rtol = 1e-10)
+	@test isapprox(computeCriticalDensity(cosmo, 1.), ρc * computeNormalisedHubbleParameter(cosmo, 1.) ^ 2; rtol = 1e-10)
 end
 
 
@@ -33,9 +33,9 @@ end
 	ɄnitSys, UnitSys = Cosmos.ɄnitSys, Cosmos.UnitSys
 	functions = (computeCriticalDensity, computeMatterDensity, computeRadiationDensity, computeCurvatureDensity, computeDarkEnergyDensity, computeBaryonDensity)
 	for f ∈ functions, z ∈ (0., 1.)
-		ρ = f(cosmo; z = z)
-		ρU = f(ɄnitSys, cosmo; z = z)
-		@test f(UnitSys, cosmo; z = z) === ρ
+		ρ = f(cosmo, z)
+		ρU = f(ɄnitSys, cosmo, z)
+		@test f(UnitSys, cosmo, z) === ρ
 		@test ρU isa Float64
 		@test isapprox(ρU, ustrip(u"kg/m^3", ρ); rtol = 1e-12)
 	end

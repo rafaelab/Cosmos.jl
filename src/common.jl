@@ -14,6 +14,15 @@ To prevent conflicts, this is not exported.
 const Maybe{T} = Union{Nothing, T}
 
 
+@doc """
+	MaybeUnit
+
+Useful alias for type definition.
+To prevent conflicts, this is not exported.
+"""
+const MaybeUnit{T <: Number} = Union{Real, T}
+
+
 # ----------------------------------------------------------------------------------------------- #
 #
 @doc """
@@ -28,10 +37,10 @@ const DistanceQuantity{T} = Quantity{T, 𝐋, typeof(u"Mpc")}
 @doc """
 	TimeQuantity{T <: Real}
 
-Concrete `Unitful` quantity types used to store times (in yr).
+Concrete `Unitful` quantity types used to store times (in Gyr, like every time of the package).
 Using concrete types (instead of `Length{T}` / `Time{T}`, which leave the unit free) keeps the time measures type-stable.
 """
-const TimeQuantity{T} = Quantity{T, 𝐓, typeof(u"yr")}
+const TimeQuantity{T} = Quantity{T, 𝐓, typeof(u"Gyr")}
 
 
 ###################################################################################################
@@ -84,14 +93,53 @@ For `ɄnitSys`, `x` is converted to the S.I. unit `unitSI` and stripped.
 # ----------------------------------------------------------------------------------------------- #
 #
 @doc """
-	_doublePrecision(z)
+	_toPreferredUnits(U, x)
 
-Redshift `z` converted to at least double precision (`Float64`, or a wider type such as `BigFloat`), to form the limits of the integrals passed to Integrals.jl.
-The integrals are computed in the precision of the integration limits, with the relative tolerance `√eps` of that precision (see `Cosmos._integrateScaleFactor`), so the integrals of a `Float32` model would be accurate only to about 10⁻⁵.
-With double-precision limits, they are accurate to the rounding of the result to the element type of the model; the parameters of the cosmology are unchanged.
-For `Float64` and wider types, `z` is returned unchanged.
+Express a quantity `x` computed in the unit system `U` in the preferred units of `Unitful` (S.I. by default): `upreferred(x)` for `UnitSys` (e.g. kg m⁻³ for a density), and `x` itself, already a number in S.I. units, for `ɄnitSys`.
+It serves the density functions.
 """
-@inline _doublePrecision(z::Real) = convert(promote_type(typeof(z), Float64), z)
+@inline _toPreferredUnits(::UnitfullSystem, x::AbstractQuantity) = upreferred(x)
+@inline _toPreferredUnits(::UnitlessSystem, x::Real) = x
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@doc """
+	_toStorage(U, T, x, unit)
+
+Value stored by a measure built from `x` in the unit system `U`, with element type `T`.
+For `ɄnitSys`, `x` is a plain number in S.I. units, stored as `T(x)`.
+For `UnitSys`, `x` is a `Unitful` quantity, stored in `unit` (Mpc for distances, Gyr for times).
+It serves the inner constructors of the measure types.
+"""
+@inline _toStorage(::UnitlessSystem, ::Type{T}, x::Real, ::Units) where {T} = T(x)
+@inline _toStorage(::UnitfullSystem, ::Type{T}, x::AbstractQuantity, unit::Units) where {T} = T(ustrip(uconvert(unit, x))) * unit
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@doc """
+	rH_h
+
+Present-day Hubble distance ``c / H_0`` in Mpc.
+"""
+const rH_h = uconvert(u"Mpc", UnitSys.c_0 / (100 * u"km/s/Mpc"))
+
+
+@doc """
+	tH_h
+
+Present-day Hubble time ``1 / H_0`` in Gyr.
+"""
+const tH_h = uconvert(u"Gyr", 1 / (100 * u"km/s/Mpc"))
+
+
+@doc """
+	H0_h
+
+Present-day Hubble constant ``H_0`` in s⁻¹, as a plain number, for `h = 1` (i.e. ``H_0 = 100`` km s⁻¹ Mpc⁻¹).
+"""
+const H0_h = ustrip(u"s^-1", 100 * u"km/s/Mpc")
 
 
 # ----------------------------------------------------------------------------------------------- #

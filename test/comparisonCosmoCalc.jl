@@ -10,12 +10,12 @@ const rtolCosmoCalcVolume = 2e-3
 
 # Set h = 0.69, Omega_m = 0.29, Omega_lambda = 0.71
 @testset "Comparison with CosmoCalc - FlatLCDM" begin
-	cosmo = CosmologyPlanck()
+	cosmo = CosmologicalModel(0.69, 0.29)
 
 	z1 = 0.1
 	z2 = 1.0
-	dlt1 = (1.321e9 * u"yr" |> u"s") * SpeedOfLightInVacuum |> u"Mpc"
-	dlt2 = (7.868e9 * u"yr" |> u"s") * SpeedOfLightInVacuum |> u"Mpc"
+	dlt1 = (1.321e9 * u"yr" |> u"s") * Cosmos.UnitSys.c_0 |> u"Mpc"
+	dlt2 = (7.868e9 * u"yr" |> u"s") * Cosmos.UnitSys.c_0 |> u"Mpc"
 	dc1 = 424.8 * u"Mpc"
 	dc2 = 3371.6 * u"Mpc"
 	dl1 = 467.3 * u"Mpc"
@@ -36,11 +36,11 @@ const rtolCosmoCalcVolume = 2e-3
 	@test isapprox(DistanceLuminosity(cosmo, Redshift(z2)).value, dl2; rtol = rtolCosmoCalc)
 	@test isapprox(DistanceAngularDiameter(cosmo, Redshift(z1)).value, da1; rtol = rtolCosmoCalc)
 	@test isapprox(DistanceAngularDiameter(cosmo, Redshift(z2)).value, da2; rtol = rtolCosmoCalc)
-	@test isapprox(comovingVolume(cosmo, z1), cv1; rtol = rtolCosmoCalcVolume)
-	@test isapprox(comovingVolume(cosmo, z2), cv2; rtol = rtolCosmoCalcVolume)
-	@test isapprox(ageOfUniverse(cosmo), age0; rtol = rtolCosmoCalc)
-	@test isapprox(ageOfUniverse(cosmo, z1), age1; rtol = rtolCosmoCalc)
-	@test isapprox(ageOfUniverse(cosmo, z2), age2; rtol = rtolCosmoCalc)
+	@test isapprox(computeComovingVolume(cosmo, z1), cv1; rtol = rtolCosmoCalcVolume)
+	@test isapprox(computeComovingVolume(cosmo, z2), cv2; rtol = rtolCosmoCalcVolume)
+	@test isapprox(computeAgeOfUniverse(cosmo), age0; rtol = rtolCosmoCalc)
+	@test isapprox(computeAgeOfUniverse(cosmo, z1), age1; rtol = rtolCosmoCalc)
+	@test isapprox(computeAgeOfUniverse(cosmo, z2), age2; rtol = rtolCosmoCalc)
 end
 
 
@@ -70,9 +70,9 @@ end
 	@test isapprox(DistanceLuminosity(cosmo, Redshift(z2)).value, dl2; rtol = rtolCosmoCalc)
 	@test isapprox(DistanceAngularDiameter(cosmo, Redshift(z1)).value, da1; rtol = rtolCosmoCalc)
 	@test isapprox(DistanceAngularDiameter(cosmo, Redshift(z2)).value, da2; rtol = rtolCosmoCalc)
-	@test isapprox(comovingVolume(cosmo, z1), cv1; rtol = rtolCosmoCalcVolume)
-	@test isapprox(comovingVolume(cosmo, z2), cv2; rtol = rtolCosmoCalcVolume)
-	@test isapprox(ageOfUniverse(cosmo), age0; rtol = rtolCosmoCalc)
-	@test isapprox(ageOfUniverse(cosmo, z1), age1; rtol = rtolCosmoCalc)
-	@test isapprox(ageOfUniverse(cosmo, z2), age2; rtol = rtolCosmoCalc)
+	@test isapprox(computeComovingVolume(cosmo, z1), cv1; rtol = rtolCosmoCalcVolume)
+	@test isapprox(computeComovingVolume(cosmo, z2), cv2; rtol = rtolCosmoCalcVolume)
+	@test isapprox(computeAgeOfUniverse(cosmo), age0; rtol = rtolCosmoCalc)
+	@test isapprox(computeAgeOfUniverse(cosmo, z1), age1; rtol = rtolCosmoCalc)
+	@test isapprox(computeAgeOfUniverse(cosmo, z2), age2; rtol = rtolCosmoCalc)
 end
