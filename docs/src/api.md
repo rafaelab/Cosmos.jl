@@ -13,6 +13,14 @@ Cosmos.ɄnitSys
 Cosmos.UnitSys
 ```
 
+## Background cosmologies
+
+```@autodocs
+Modules = [Cosmos]
+Pages = ["base.jl"]
+Private = false
+```
+
 ## Cosmological models
 
 ```@autodocs
@@ -39,7 +47,8 @@ Filter = t -> t !== Cosmos._measureFamilies && t !== Cosmos._toStorage && t !== 
 
 ```@autodocs
 Modules = [Cosmos]
-Pages = ["conversionMethods.jl"]
+Pages = ["redshiftConversions.jl"]
+Private = false
 ```
 
 ## Background quantities
