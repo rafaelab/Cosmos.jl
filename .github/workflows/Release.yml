@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read package version and changelog notes
+        id: metadata
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          import tomllib
+          from pathlib import Path
+
+          version = tomllib.loads(Path("Project.toml").read_text())["version"]
+          tag = f"v{version}"
+
+          existing_tag = subprocess.run(
+              ["git", "ls-remote", "--exit-code", "--tags", "origin", f"refs/tags/{tag}"],
+              capture_output=True,
+              text=True,
+              check=False,
+          )
+          if existing_tag.returncode == 0:
+              print(f"{tag} already exists; skipping release creation.")
+              release = "false"
+          elif existing_tag.returncode != 2:
+              raise RuntimeError(existing_tag.stderr or "Could not check remote tags")
+          else:
+              lines = Path("CHANGELOG.md").read_text().splitlines()
+              heading = re.compile(rf"^##\s+v?{re.escape(version)}(?:\s|$)")
+              start = next((i for i, line in enumerate(lines) if heading.match(line)), None)
+              if start is None:
+                  raise ValueError(f"No CHANGELOG.md section found for version {version}")
+
+              end = next(
+                  (i for i in range(start + 1, len(lines)) if re.match(r"^##\s+", lines[i])),
+                  len(lines),
+              )
+              notes = "\n".join(lines[start + 1 : end]).strip()
+              if not notes:
+                  raise ValueError(f"CHANGELOG.md section for version {version} is empty")
+
+              Path(os.environ["RUNNER_TEMP"], "release-notes.md").write_text(notes + "\n")
+              release = "true"
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"version={version}\n")
+              output.write(f"tag={tag}\n")
+              output.write(f"release={release}\n")
+          PY
+
+      - name: Create GitHub release
+        if: steps.metadata.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.metadata.outputs.tag }}
+        run: gh release create "$TAG" --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md" --target "$GITHUB_SHA"
