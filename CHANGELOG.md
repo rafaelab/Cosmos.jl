@@ -1,7 +1,7 @@
 # Change log
 
 
-## [current]
+## 2.0.1 - 2026-12-24
 
 ### Conversions
 - **Breaking:** `AbstractConversionMethod`, `ConversionQuadrature` and `ConversionInterpolation` are removed, and so is the `method` argument of the constructors of the measures, of the conversions between measures and of `Redshift(x)` and `ScaleFactor(x)`. The field `tables` of the model (`Maybe{TablesModel}`) selects integrals or interpolation by dispatch: a model without tables integrates, and a model with tables interpolates, in both directions.
