@@ -9,3 +9,4 @@ docs/Manifest.toml
 test/plots/*
 */.DS_Store
 */*/.DS_Store
+runAll.sh
