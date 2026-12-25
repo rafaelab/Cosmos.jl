@@ -20,13 +20,13 @@ UnitToggler = {rev = "main", url = "https://github.com/rafaelab/UnitToggler.jl"}
 
 [compat]
 Cosmology = "1.0"
-Cosmonstants = "1.5"
+Cosmonstants = "1.5.1"
 Integrals = "5.4"
 PrecompileTools = "1"
 Printf = "1"
 Reexport = "1.2"
 Roots = "3.0.18"
-UnitToggler = "0.2"
+UnitToggler = "0.3"
 Unitful = "1.21 - 1.28"
 UnitfulAstro = "1.2"
 julia = "1.11"

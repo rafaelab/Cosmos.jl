@@ -3,6 +3,9 @@
 
 ## 2.0.1 - 2026-12-24
 
+### Dependencies
+- Requires UnitToggler 0.3 (was 0.2) and Cosmonstants 1.5.1 (was 1.5). Constants are read with `getUnitSystemModule(U).G` instead of `U.G`, since unit systems no longer forward their properties to the module of constants; no value changes.
+
 ### Conversions
 - **Breaking:** `AbstractConversionMethod`, `ConversionQuadrature` and `ConversionInterpolation` are removed, and so is the `method` argument of the constructors of the measures, of the conversions between measures and of `Redshift(x)` and `ScaleFactor(x)`. The field `tables` of the model (`Maybe{TablesModel}`) selects integrals or interpolation by dispatch: a model without tables integrates, and a model with tables interpolates, in both directions.
 - **Breaking:** the default model, `CosmologyPlanck()`, is built without tables, so `Redshift(d)` and the conversions between measures integrate (slower, and they allocate), and work at any `z > -1`. Tables must be requested with `tabulateData = true`.
@@ -12,7 +15,7 @@
 - New keyword `tabulationRange = (zMin, zMax)` (default `(0, 10_000)`), with `-1 < zMin ≤ 0 < zMax < ∞`, to set the redshifts covered by the tables; it throws a `DomainError` otherwise, and is used only with `tabulateData = true`. `CosmologicalModel{T}(model)` keeps the range of the tables of `model`.
 
 ### Code organisation
-- The files `background.jl`, `base.jl`, `conversionMethods.jl` and `cosmologyExtensions.jl` are removed from `src/`; the tables and the conversions now live in `helpers.jl` and `distanceTime.jl`. Nothing in `helpers.jl` is exported or public.
+- The files `background.jl`, `base.jl`, `conversionMethods.jl`, `cosmologyExtensions.jl` and `redshiftConversions.jl` are removed from `src/`, and the unused `test/knownIssues.jl` from `test/`; the tables and the conversions now live in `helpers.jl` and `distanceTime.jl`. Nothing in `helpers.jl` is exported or public.
 
 ### Documentation
 - The README and the documentation pages describe `tabulateData` and `tabulationRange`, and no longer refer to the removed conversion methods and files; the internals page documents `helpers.jl`.
