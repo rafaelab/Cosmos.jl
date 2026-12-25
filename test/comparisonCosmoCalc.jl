@@ -14,8 +14,8 @@ const rtolCosmoCalcVolume = 2e-3
 
 	z1 = 0.1
 	z2 = 1.0
-	dlt1 = (1.321e9 * u"yr" |> u"s") * Cosmos.UnitSys.c_0 |> u"Mpc"
-	dlt2 = (7.868e9 * u"yr" |> u"s") * Cosmos.UnitSys.c_0 |> u"Mpc"
+	dlt1 = (1.321e9 * u"yr" |> u"s") * Cosmos.getUnitSystemModule(Cosmos.UnitSys).c_0 |> u"Mpc"
+	dlt2 = (7.868e9 * u"yr" |> u"s") * Cosmos.getUnitSystemModule(Cosmos.UnitSys).c_0 |> u"Mpc"
 	dc1 = 424.8 * u"Mpc"
 	dc2 = 3371.6 * u"Mpc"
 	dl1 = 467.3 * u"Mpc"

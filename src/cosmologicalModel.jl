@@ -16,7 +16,7 @@ export
 # ----------------------------------------------------------------------------------------------- #
 #
 @doc raw"""
-	CosmologicalModel(h, Ωm, Ωk = 0; Tcmb = ɄnitSys.T_CMB, Nν = 3.04, Ωb = nothing, backgroundModel = BackgroundFLRW(), darkEnergyModel = DarkEnergyLambda(), darkMatterModel = DarkMatterCold(), tabulateData = false, tabulationRange = (0, 10_000), integrator = QuadGKJL())
+	CosmologicalModel(h, Ωm, Ωk = 0; Tcmb = getUnitSystemModule(ɄnitSys).T_CMB, Nν = 3.04, Ωb = nothing, backgroundModel = BackgroundFLRW(), darkEnergyModel = DarkEnergyLambda(), darkMatterModel = DarkMatterCold(), tabulateData = false, tabulationRange = (0, 10_000), integrator = QuadGKJL())
 	CosmologicalModel(h, Ωm, Ωk, Ωr; kwargs...)
 	CosmologicalModel{T}(h, Ωm, Ωk = 0; kwargs...)
 	CosmologicalModel{T}(h, Ωm, Ωk, Ωr; kwargs...)
@@ -83,7 +83,7 @@ The element type of a model changes only through this constructor: `convert(M, m
 
 # Keywords
 - `Ωb` [`Real` or `Nothing`]: baryon density parameter, finite, non-negative and not greater than `Ωm` (default `nothing`, i.e. unknown, in which case [`computeBaryonDensity`](@ref) throws)
-- `Tcmb` [`Real` or `Temperature`]: CMB temperature at present time, in kelvin if a `Real` (default `ɄnitSys.T_CMB`, 2.7255 K, of Cosmonstants.jl); only in `CosmologicalModel(h, Ωm)` and `CosmologicalModel(h, Ωm, Ωk)`
+- `Tcmb` [`Real` or `Temperature`]: CMB temperature at present time, in kelvin if a `Real` (default `getUnitSystemModule(ɄnitSys).T_CMB`, 2.7255 K, of Cosmonstants.jl); only in `CosmologicalModel(h, Ωm)` and `CosmologicalModel(h, Ωm, Ωk)`
 - `Nν` [`Real`]: effective number of neutrino species (default `3.04`); only in `CosmologicalModel(h, Ωm)` and `CosmologicalModel(h, Ωm, Ωk)`
 - `backgroundModel` [`AbstractBackground`]: the background, `BackgroundFLRW()` or `BackgroundDGP()` (default `BackgroundFLRW()`)
 - `darkEnergyModel` [`AbstractDarkEnergy`]: the dark energy, `DarkEnergyLambda()` or `DarkEnergyCPL(w0, wa)`, with its parameters converted to `T` (default `DarkEnergyLambda()`, the only one allowed with `BackgroundDGP()`)
@@ -181,7 +181,7 @@ CosmologicalModel(h::Real, Ωm::Real, Ωk::Real, Ωr::Real; darkEnergyModel::Abs
 	return CosmologicalModel{T}(h, Ωm, Ωk, Ωr; darkEnergyModel = darkEnergyModel, kwargs...)
 end
 
-CosmologicalModel{T}(h::Real, Ωm::Real, Ωk::Real = 0; Tcmb::MaybeUnit{Temperature} = ɄnitSys.T_CMB, Nν::Real = 3.04, kwargs...) where {T <: Real} = begin
+CosmologicalModel{T}(h::Real, Ωm::Real, Ωk::Real = 0; Tcmb::MaybeUnit{Temperature} = getUnitSystemModule(ɄnitSys).T_CMB, Nν::Real = 3.04, kwargs...) where {T <: Real} = begin
 	TcmbKelvin = unitifyQuantity(ɄnitSys, Tcmb, u"K")
 	return CosmologicalModel{T}(h, Ωm, Ωk, computeRadiationDensityParameter(h, TcmbKelvin, Nν), TcmbKelvin, Nν; kwargs...)
 end
@@ -250,7 +250,8 @@ function computeRadiationDensityParameter(h::Real, Tcmb::Real, Nν::Real)
 
 	F = promote_type(float(typeof(h)), float(typeof(Tcmb)), float(typeof(Nν)), Float64)
 	H₀ = F(h) * H0_h
-	Ωγ = 32 * F(π) * ɄnitSys.G * ɄnitSys.σ * F(Tcmb) ^ 4 / (3 * ɄnitSys.c_0 ^ 3 * H₀ ^ 2)
+	constants = getUnitSystemModule(ɄnitSys)
+	Ωγ = 32 * F(π) * constants.G * constants.σ * F(Tcmb) ^ 4 / (3 * constants.c_0 ^ 3 * H₀ ^ 2)
 	return Ωγ * (1 + F(Nν) * 7 / 8 * (F(4) / 11) ^ (F(4) / 3))
 end
 

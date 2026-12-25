@@ -32,11 +32,11 @@ The present-day value is computed from ``H_0 = 100 h`` km s⁻¹ Mpc⁻¹ direct
 """
 function computeCriticalDensity(U::AbstractUnitSystem, cosmology::CosmologicalModel)
 	H₀ = toUnitSystem(U, 100 * cosmology.h * u"km/s/Mpc", u"s^-1", u"km/s/Mpc")
-	return _toPreferredUnits(U, 3 * H₀ ^ 2 / (8 * U.G * π))
+	return _toPreferredUnits(U, 3 * H₀ ^ 2 / (8 * getUnitSystemModule(U).G * π))
 end
 
 function computeCriticalDensity(U::AbstractUnitSystem, cosmology::CosmologicalModel, z::Union{Real, Redshift, ScaleFactor})
-	return _toPreferredUnits(U, 3 * computeHubbleParameter(U, cosmology, z) ^ 2 / (8 * U.G * π))
+	return _toPreferredUnits(U, 3 * computeHubbleParameter(U, cosmology, z) ^ 2 / (8 * getUnitSystemModule(U).G * π))
 end
 
 function computeCriticalDensity(cosmology::CosmologicalModel)

@@ -123,7 +123,7 @@ It serves the inner constructors of the measure types.
 
 Present-day Hubble distance ``c / H_0`` in Mpc.
 """
-const rH_h = uconvert(u"Mpc", UnitSys.c_0 / (100 * u"km/s/Mpc"))
+const rH_h = uconvert(u"Mpc", getUnitSystemModule(UnitSys).c_0 / (100 * u"km/s/Mpc"))
 
 
 @doc """
