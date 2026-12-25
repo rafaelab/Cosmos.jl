@@ -2,7 +2,6 @@
 .claude
 .vscode
 Manifest.toml
-AGENTS.md
 CLAUDE.md
 docs/build/
 docs/Manifest.toml
