@@ -35,7 +35,7 @@ d = DistanceComoving(cosmo, 600u"Mpc")
 
 redshift = d |> Redshift
 scale = redshift |> ScaleFactor
-luminosity = convert(DistanceLuminosity, d)
+luminosity = d |> DistanceLuminosity
 ```
 
 All distance/time conversions honour the cosmology stored in the value, so chained conversions stay consistent without re-specifying the model.
@@ -73,12 +73,12 @@ The docstring of `CosmologicalModel` describes the keywords, and the internals p
 
 ## Units
 
-By default, distances are `Unitful` quantities in Mpc and times in yr; background functions return customary units (`computeHubbleParameter` in km s⁻¹ Mpc⁻¹, `computeAgeOfUniverse` in Gyr, `computeComovingVolume` in Gpc³).
+By default, distances are `Unitful` quantities in Mpc and times in Gyr; background functions return customary units (`computeHubbleParameter` in km s⁻¹ Mpc⁻¹, `computeAgeOfUniverse` in Gyr, `computeComovingVolume` in Gpc³).
 With the unit system `Cosmos.ɄnitSys` as first argument, the same functions return plain numbers in S.I. units:
 
 ```julia
-d = DistanceComoving(Cosmos.ɄnitSys, cosmo, Redshift(1.)) # d.value ≈ 1.04e26, in metres
-t = TimeLookback(Cosmos.ɄnitSys, cosmo, Redshift(1.)) # t.value ≈ 2.48e17, in seconds
+d = DistanceComoving(Cosmos.ɄnitSys, cosmo, Redshift(1.)) # d.value ≈ 1.05e26, in metres
+t = TimeLookback(Cosmos.ɄnitSys, cosmo, Redshift(1.)) # t.value ≈ 2.51e17, in seconds
 H = computeHubbleParameter(Cosmos.ɄnitSys, cosmo, 1.) # in s⁻¹
 ```
 
