@@ -1,6 +1,20 @@
 # Change log
 
 
+
+
+---
+## 2.0.2
+
+### Dependencies
+- Requires UnitToggler 0.4 (was 0.3) and Cosmonstants 1.5.2 (was 1.5.1). UnitToggler no longer defines `ɄnitSys` and `UnitSys`; `Cosmos.ɄnitSys` and `Cosmos.UnitSys` are unchanged, and are identical to the constants of the same names of Cosmonstants. No value changes.
+- Constants are read as properties of the unit system again (`U.G` instead of `getUnitSystemModule(U).G`), which Cosmonstants 1.5.2 restores.
+
+### Documentation
+- The README gives the unit in which times are stored (Gyr, not yr) and the current values of its examples in S.I. units, and converts between measures with `d |> DistanceLuminosity` instead of `convert`, which has no such method; the home page of the documentation states the default units.
+
+
+---
 ## 2.0.1 - 2026-12-24
 
 ### Dependencies
@@ -21,6 +35,7 @@
 - The README and the documentation pages describe `tabulateData` and `tabulationRange`, and no longer refer to the removed conversion methods and files; the internals page documents `helpers.jl`.
 
 
+---
 ## 2.0.0 - 2026-12-22
 
 ### Changed
@@ -88,7 +103,7 @@
 - New tests of the conversion methods, for all measures in four cosmologies (flat, open and closed ΛCDM, and w₀wₐCDM) and both unit systems: interpolated measures against the integrals, for one and two redshifts; round trips with both methods; the luminosity distance at negative redshifts; Newton's method near and beyond the maximum of the angular-diameter distance; `Float32` round trips; type stability and absence of allocations. Tests of the model: new fields, constant fields, size of a measure, stored age, conversion of the tables when the element type changes. `interpolation.jl` tests the exactness of the Hermite interpolation on cubics, monotonic slopes, construction errors, units and range checks.
 
 
-
+---
 ## 1.4.1 - 2026-12-09
 
 ### Fixed
@@ -103,6 +118,7 @@
 - `calculateDensityPhotons` from the exports: it was exported but never defined.
 
 
+---
 ## 1.4.0 - 2026-12-02
 
 ### Fixed

@@ -1,6 +1,6 @@
 name = "Cosmos"
 uuid = "78433a98-c9b8-45ad-92d3-77baa2d1b51d"
-version = "2.0.1"
+version = "2.0.2"
 authors = ["Rafael <rafaelab@users.noreply.github.com>"]
 
 [deps]
@@ -20,13 +20,13 @@ UnitToggler = {rev = "main", url = "https://github.com/rafaelab/UnitToggler.jl"}
 
 [compat]
 Cosmology = "1.0"
-Cosmonstants = "1.5.1"
+Cosmonstants = "1.5.2"
 Integrals = "5.4"
 PrecompileTools = "1"
 Printf = "1"
 Reexport = "1.2"
 Roots = "3.0.18"
-UnitToggler = "0.3"
+UnitToggler = "0.4"
 Unitful = "1.21 - 1.28"
 UnitfulAstro = "1.2"
 julia = "1.11"
