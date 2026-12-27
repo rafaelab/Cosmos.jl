@@ -51,7 +51,7 @@ const TimeQuantity{T} = Quantity{T, 𝐓, typeof(u"Gyr")}
 @doc """
 	ɄnitSys
 
-The unitless system of UnitToggler.jl, `UnitlessSystem()`.
+The unitless system of UnitToggler.jl, `UnitlessSystem()`, identical to `Cosmonstants.ɄnitSys`.
 Functions called with it take and return plain numbers, which are S.I. values: metres, seconds, kilograms, etc.
 """
 const ɄnitSys = UnitlessSystem()
@@ -60,7 +60,7 @@ const ɄnitSys = UnitlessSystem()
 @doc """
 	UnitSys
 
-The unitful system of UnitToggler.jl, `UnitfullSystem()`.
+The unitful system of UnitToggler.jl, `UnitfullSystem()`, identical to `Cosmonstants.UnitSys`.
 Functions called with it take and return `Unitful` quantities.
 It is the default of the functions whose arguments do not determine the unit system (e.g., the distance between two redshifts).
 """

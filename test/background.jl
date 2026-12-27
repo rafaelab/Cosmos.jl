@@ -49,6 +49,15 @@ end
 
 # ----------------------------------------------------------------------------------------------- #
 #
+@testset "Unit systems shared with Cosmonstants" begin
+	@test Cosmos.ɄnitSys === Cosmos.Cosmonstants.ɄnitSys
+	@test Cosmos.UnitSys === Cosmos.Cosmonstants.UnitSys
+end
+
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
 @testset "Background functions: unit systems" begin
 	model = CosmologyPlanck()
 	ɄnitSys, UnitSys = Cosmos.ɄnitSys, Cosmos.UnitSys
